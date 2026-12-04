@@ -1,0 +1,57 @@
+// Schema de Prisma: https://pris.ly/d/prisma-schema
+// La URL de conexión NO va aquí: en Prisma 7 se define en prisma7.config.ts.
+
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+enum MemberStatus {
+  ACTIVE
+  INACTIVE
+}
+
+model Member {
+  id          String       @id @default(cuid())
+  firstName   String
+  lastName    String
+  email       String       @unique
+  phone       String?
+  status      MemberStatus @default(ACTIVE)
+  createdAt   DateTime     @default(now())
+  updatedAt   DateTime     @updatedAt
+  memberships Membership[]
+}
+
+model Plan {
+  id           String       @id @default(cuid())
+  name         String
+  // Dinero siempre en centavos (entero) para evitar errores de redondeo con decimales.
+  priceCents   Int
+  durationDays Int
+  isActive     Boolean      @default(true)
+  createdAt    DateTime     @default(now())
+  updatedAt    DateTime     @updatedAt
+  memberships  Membership[]
+}
+
+model Membership {
+  id        String   @id @default(cuid())
+  memberId  String
+  planId    String
+  // Solo fecha (sin hora): una membresía cubre días de calendario.
+  startDate DateTime @db.Date
+  endDate   DateTime @db.Date
+  createdAt DateTime @default(now())
+
+  // Restrict: no se puede borrar un miembro o plan con membresías (se preserva el historial).
+  member Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  plan   Plan   @relation(fields: [planId], references: [id], onDelete: Restrict)
+
+  @@index([memberId])
+  @@index([planId])
+}
