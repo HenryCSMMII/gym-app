@@ -1,0 +1,6 @@
+# Finales de línea LF en el repositorio, también en Windows (coincide con Prettier).
+* text=auto eol=lf
+
+*.ico binary
+*.png binary
+*.jpg binary
