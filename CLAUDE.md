@@ -89,6 +89,8 @@ pnpm build          # build de producción
 
 pnpm db:up          # levanta Postgres (Docker)
 pnpm db:migrate     # crea/aplica migraciones (prisma migrate dev)
+pnpm db:deploy      # aplica migraciones pendientes (producción; nunca migrate dev)
+pnpm build:production # migra y compila (build command del hosting)
 pnpm db:generate    # regenera el cliente Prisma
 pnpm db:seed        # datos de prueba (idempotente: borra y recrea)
 pnpm db:studio      # UI para explorar la BD
@@ -103,6 +105,7 @@ pnpm user:create    # crea un usuario (contraseña por terminal o USER_PASSWORD)
   - No usar `db.$transaction([...])` en lecturas que se renderizan: Prisma genera un UUID aleatorio y Next lo rechaza en el prerender (`blocking-prerender-crypto`). Para listas, `Promise.all`.
   - Next conserva la página anterior **oculta en el DOM** (navegación instantánea al volver). En Playwright, si un texto existe en ambas páginas, filtra con `{ visible: true }` o usa un rol más específico.
 - Puerto de Postgres configurable con `DB_PORT` (en `.env`). Ver `.env.example`.
+- **Producción**: una instalación (app + base Supabase) por gimnasio; guía en `docs/deploy.md`, decisión en `docs/adr/0004-despliegue-por-cliente-supabase.md`. Las migraciones usan `DIRECT_URL` si existe (la app usa `DATABASE_URL`, el pooler). **Toda tabla nueva activa RLS en su migración** (`ALTER TABLE "X" ENABLE ROW LEVEL SECURITY;`) para que la Data API de Supabase no la exponga. El seed se niega a correr contra bases no locales.
 - **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo. Los tests corren de a uno (`workers: 1`) y cada archivo vacía la base en su `beforeAll` (menos los usuarios); para preparar datos rápido usa `tests/e2e/db.ts`. Los specs corren con la sesión del dueño (proyecto `setup` → `tests/e2e/.auth/`); para otro rol, `test.use({ storageState: E2E_USERS.staff.storageState })`.
 
 ## Reglas de trabajo

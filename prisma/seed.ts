@@ -2,7 +2,8 @@
  * Datos de prueba para desarrollo local. Ejecutar con: pnpm db:seed
  *
  * Es idempotente: borra los datos existentes y los vuelve a crear, así que se
- * puede correr cuantas veces se quiera. NUNCA ejecutar contra producción.
+ * puede correr cuantas veces se quiera. Se niega a correr contra una base que
+ * no sea local o con NODE_ENV=production.
  *
  * Usa su propio PrismaClient (no src/lib/db.ts) porque es un script de CLI
  * fuera de Next.js.
@@ -23,6 +24,17 @@ import {
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
   throw new Error("DATABASE_URL no está definida. Revisa tu archivo .env.");
+}
+
+// Protección: el seed BORRA todos los datos (y crea usuarios con contraseñas
+// conocidas). Solo corre contra una base local y fuera de producción.
+const LOCAL_HOSTS = new Set(["localhost", "127.0.0.1", "::1", "[::1]"]);
+const host = new URL(connectionString).hostname;
+if (process.env.NODE_ENV === "production" || !LOCAL_HOSTS.has(host)) {
+  throw new Error(
+    `El seed solo corre contra una base local (DATABASE_URL apunta a "${host}"` +
+      `, NODE_ENV=${process.env.NODE_ENV ?? "sin definir"}). Borraría datos reales.`,
+  );
 }
 
 const prisma = new PrismaClient({

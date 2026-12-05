@@ -14,6 +14,9 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  // Conexión directa SOLO para migraciones (la usa prisma7.config.ts). En
+  // producción con Supabase, DATABASE_URL es el pooler. Opcional en local.
+  DIRECT_URL: z.url({ protocol: /^postgres(ql)?$/ }).optional(),
   // Zona horaria del gimnasio (IANA, p. ej. "America/New_York"). Se usa para
   // mostrar en qué día ocurrió algo (alta de un miembro). El servidor puede
   // correr en otra zona (en la nube suele ser UTC).

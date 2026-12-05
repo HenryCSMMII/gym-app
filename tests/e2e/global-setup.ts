@@ -15,7 +15,12 @@ import { E2E_USERS } from "./users";
 
 export default async function globalSetup() {
   execSync("pnpm prisma migrate deploy", {
-    env: { ...process.env, DATABASE_URL: getE2EDatabaseUrl() },
+    // DIRECT_URL también: si existiera en .env, Prisma migraría esa base.
+    env: {
+      ...process.env,
+      DATABASE_URL: getE2EDatabaseUrl(),
+      DIRECT_URL: getE2EDatabaseUrl(),
+    },
     stdio: "ignore",
   });
   await resetDatabase();

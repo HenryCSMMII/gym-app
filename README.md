@@ -62,24 +62,28 @@ Los E2E usan una base de datos aparte (`E2E_DATABASE_URL`, por defecto `gym_test
 
 ## Scripts
 
-| Script              | Qué hace                                                    |
-| ------------------- | ----------------------------------------------------------- |
-| `pnpm dev`          | Servidor de desarrollo con hot reload                       |
-| `pnpm build`        | Build de producción                                         |
-| `pnpm start`        | Sirve el build de producción                                |
-| `pnpm lint`         | ESLint (incluye reglas de arquitectura)                     |
-| `pnpm typecheck`    | Genera tipos de rutas y verifica TypeScript                 |
-| `pnpm test`         | Tests unitarios con Vitest (una pasada)                     |
-| `pnpm test:watch`   | Vitest en modo watch                                        |
-| `pnpm test:e2e`     | Tests end-to-end con Playwright (levanta la app en el 3100) |
-| `pnpm format`       | Formatea el código con Prettier                             |
-| `pnpm format:check` | Verifica el formato sin modificar archivos                  |
-| `pnpm db:up`        | Levanta PostgreSQL en Docker y espera a que esté listo      |
-| `pnpm db:migrate`   | Crea y aplica migraciones de Prisma                         |
-| `pnpm db:generate`  | Regenera el cliente Prisma (tras cambiar el schema)         |
-| `pnpm db:seed`      | Carga datos de prueba (borra los existentes)                |
-| `pnpm db:studio`    | Abre Prisma Studio para explorar la base de datos           |
-| `pnpm user:create`  | Crea un usuario (p. ej. el dueño de una instalación nueva)  |
+| Script                  | Qué hace                                                    |
+| ----------------------- | ----------------------------------------------------------- |
+| `pnpm dev`              | Servidor de desarrollo con hot reload                       |
+| `pnpm build`            | Build de producción                                         |
+| `pnpm build:production` | Aplica migraciones y compila (lo usa el hosting)            |
+| `pnpm start`            | Sirve el build de producción                                |
+| `pnpm lint`             | ESLint (incluye reglas de arquitectura)                     |
+| `pnpm typecheck`        | Genera tipos de rutas y verifica TypeScript                 |
+| `pnpm test`             | Tests unitarios con Vitest (una pasada)                     |
+| `pnpm test:watch`       | Vitest en modo watch                                        |
+| `pnpm test:e2e`         | Tests end-to-end con Playwright (levanta la app en el 3100) |
+| `pnpm format`           | Formatea el código con Prettier                             |
+| `pnpm format:check`     | Verifica el formato sin modificar archivos                  |
+| `pnpm db:up`            | Levanta PostgreSQL en Docker y espera a que esté listo      |
+| `pnpm db:migrate`       | Crea y aplica migraciones de Prisma                         |
+| `pnpm db:deploy`        | Aplica migraciones pendientes sin borrar nada (producción)  |
+| `pnpm db:generate`      | Regenera el cliente Prisma (tras cambiar el schema)         |
+| `pnpm db:seed`          | Carga datos de prueba (borra los existentes)                |
+| `pnpm db:studio`        | Abre Prisma Studio para explorar la base de datos           |
+| `pnpm user:create`      | Crea un usuario (p. ej. el dueño de una instalación nueva)  |
+
+Para desplegar un gimnasio nuevo (Supabase + hosting), ver [docs/deploy.md](docs/deploy.md).
 
 Para detener la base de datos: `docker compose down` (los datos se conservan en un volumen; `docker compose down -v` los borra).
 

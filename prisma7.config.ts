@@ -11,6 +11,9 @@ export default defineConfig({
     seed: "tsx prisma/seed.ts",
   },
   datasource: {
-    url: process.env["DATABASE_URL"],
+    // Las migraciones usan una conexión directa si existe DIRECT_URL (en
+    // Supabase, DATABASE_URL apunta al pooler, que no sirve para migrar).
+    // En local no hace falta: se usa DATABASE_URL.
+    url: process.env["DIRECT_URL"] || process.env["DATABASE_URL"],
   },
 });
