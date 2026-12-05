@@ -37,4 +37,20 @@ describe("SidebarNav", () => {
         .getAttribute("aria-current"),
     ).toBeNull();
   });
+
+  it.each([
+    ["/members/cabc123", "Members"],
+    ["/memberships", "Memberships"],
+    ["/memberships?view=active", "Memberships"],
+    ["/", "Dashboard"],
+  ])("en %s solo resalta %s", (pathname, expected) => {
+    mockPathname.value = pathname.split("?")[0];
+    render(<SidebarNav />);
+
+    const active = screen
+      .getAllByRole("link")
+      .filter((link) => link.getAttribute("aria-current") === "page")
+      .map((link) => link.textContent);
+    expect(active).toEqual([expected]);
+  });
 });

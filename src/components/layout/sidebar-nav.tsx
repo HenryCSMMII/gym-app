@@ -2,7 +2,12 @@
 
 // Componente de cliente solo porque necesita usePathname() para resaltar el
 // enlace activo. Todo lo demás del layout se renderiza en el servidor.
-import { DumbbellIcon, LayoutDashboardIcon, UsersIcon } from "lucide-react";
+import {
+  DumbbellIcon,
+  IdCardIcon,
+  LayoutDashboardIcon,
+  UsersIcon,
+} from "lucide-react";
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 
@@ -11,12 +16,14 @@ import { cn } from "@/lib/utils";
 const navItems = [
   { href: "/", label: "Dashboard", icon: LayoutDashboardIcon },
   { href: "/members", label: "Members", icon: UsersIcon },
+  { href: "/memberships", label: "Memberships", icon: IdCardIcon },
   { href: "/plans", label: "Plans", icon: DumbbellIcon },
 ] as const;
 
 function isActiveHref(href: string, pathname: string | null): boolean {
   if (pathname === null) return false;
-  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+  // Segmento completo: "/members/abc" activa Members, "/memberships" no.
+  return pathname === href || pathname.startsWith(`${href}/`);
 }
 
 /**
