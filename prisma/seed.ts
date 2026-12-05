@@ -12,7 +12,12 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { MemberStatus, PrismaClient } from "../src/generated/prisma/client";
-import { addDays, fromIsoDate, todayInTimeZone } from "../src/lib/dates";
+import {
+  addDays,
+  fromIsoDate,
+  startOfDayInTimeZone,
+  todayInTimeZone,
+} from "../src/lib/dates";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -25,7 +30,8 @@ const prisma = new PrismaClient({
 
 // "Hoy" en la zona horaria del gimnasio, para que las fechas de prueba
 // queden alineadas con lo que muestra la app.
-const today = todayInTimeZone(process.env.APP_TIME_ZONE ?? "UTC");
+const timeZone = process.env.APP_TIME_ZONE ?? "UTC";
+const today = todayInTimeZone(timeZone);
 
 type PlanRef = { id: string; durationDays: number; priceCents: number };
 
@@ -41,6 +47,8 @@ function membership(
     startDate: fromIsoDate(startDate),
     endDate: fromIsoDate(addDays(startDate, plan.durationDays - 1)),
     pricePaidCents: pricePaidCents ?? plan.priceCents,
+    // Se "vendió" el día que empezó: así los ingresos por mes son realistas.
+    createdAt: startOfDayInTimeZone(startDate, timeZone),
   };
 }
 
@@ -114,6 +122,8 @@ async function main() {
         data: {
           ...member,
           status: status ?? MemberStatus.ACTIVE,
+          // Se dio de alta con su primera membresía.
+          createdAt: memberships[0].createdAt,
           memberships: { create: memberships },
         },
       });
