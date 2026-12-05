@@ -21,7 +21,8 @@
     "db:generate": "prisma generate",
     "db:seed": "prisma db seed",
     "db:studio": "prisma studio",
-    "user:create": "tsx scripts/create-user.ts"
+    "user:create": "tsx scripts/create-user.ts",
+    "demo:members": "tsx scripts/seed-demo-members.ts"
   },
   "dependencies": {
     "@base-ui/react": "^1.9.0",
