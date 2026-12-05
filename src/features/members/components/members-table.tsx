@@ -2,10 +2,10 @@
  * Lista paginada de miembros. Server Component: lee los searchParams y la
  * base en el servidor. Debe renderizarse dentro de <Suspense>.
  */
-import { ChevronLeftIcon, ChevronRightIcon, UsersIcon } from "lucide-react";
+import { UsersIcon } from "lucide-react";
 import Link from "next/link";
 
-import { Button, buttonVariants } from "@/components/ui/button";
+import { Pagination } from "@/components/pagination";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -74,9 +74,6 @@ export async function MembersTable({
     );
   }
 
-  const from = (page - 1) * MEMBERS_PAGE_SIZE + 1;
-  const to = from + members.length - 1;
-
   return (
     <div className="space-y-3">
       <MembersTableShell>
@@ -107,68 +104,15 @@ export async function MembersTable({
         ))}
       </MembersTableShell>
 
-      <nav
-        aria-label="Pagination"
-        className="flex items-center justify-between text-sm text-muted-foreground"
-      >
-        <p>
-          {members.length > 0
-            ? `Showing ${from}–${to} of ${total}`
-            : `Page ${page} is empty (${total} members in total)`}
-        </p>
-        <div className="flex items-center gap-2">
-          <PageLink
-            href={membersHref({ ...query, page: page - 1 })}
-            disabled={page <= 1}
-            label="Previous page"
-          >
-            <ChevronLeftIcon />
-          </PageLink>
-          <span className="tabular-nums">
-            Page {page} of {pageCount}
-          </span>
-          <PageLink
-            href={membersHref({ ...query, page: page + 1 })}
-            disabled={page >= pageCount}
-            label="Next page"
-          >
-            <ChevronRightIcon />
-          </PageLink>
-        </div>
-      </nav>
+      <Pagination
+        page={page}
+        pageCount={pageCount}
+        pageSize={MEMBERS_PAGE_SIZE}
+        shown={members.length}
+        total={total}
+        hrefFor={(target) => membersHref({ ...query, page: target })}
+      />
     </div>
-  );
-}
-
-function PageLink({
-  href,
-  disabled,
-  label,
-  children,
-}: {
-  href: string;
-  disabled: boolean;
-  label: string;
-  children: React.ReactNode;
-}) {
-  if (disabled) {
-    return (
-      <Button variant="outline" size="icon-sm" disabled aria-label={label}>
-        {children}
-      </Button>
-    );
-  }
-  // Un enlace real (no un <Button>) para que lectores de pantalla lo anuncien
-  // como "enlace"; solo toma el estilo de botón.
-  return (
-    <Link
-      href={href}
-      scroll={false}
-      aria-label={label}
-      className={buttonVariants({ variant: "outline", size: "icon-sm" })}
-    >
-      {children}
-    </Link>
   );
 }
 
