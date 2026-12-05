@@ -3,6 +3,7 @@
 // Componente de cliente solo porque necesita usePathname() para resaltar el
 // enlace activo. Todo lo demás del layout se renderiza en el servidor.
 import {
+  ChartColumnIcon,
   DoorOpenIcon,
   DumbbellIcon,
   IdCardIcon,
@@ -21,6 +22,7 @@ const navItems = [
   { href: "/members", label: "Members", icon: UsersIcon },
   { href: "/memberships", label: "Memberships", icon: IdCardIcon },
   { href: "/plans", label: "Plans", icon: DumbbellIcon },
+  { href: "/reports", label: "Reports", icon: ChartColumnIcon },
 ] as const;
 
 /** Solo para quien administra usuarios (el dueño). */

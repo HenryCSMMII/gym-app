@@ -150,3 +150,22 @@ export function insertCheckIn(
     return id;
   });
 }
+
+/** Pago extra sobre una membresía (por defecto, ahora). */
+export function insertPayment(payment: {
+  membershipId: string;
+  amountCents: number;
+  method: "CASH" | "CARD" | "TRANSFER" | "OTHER";
+  paidAt?: Date;
+}): Promise<string> {
+  const id = newId();
+  const paidAt = payment.paidAt ?? new Date();
+  return withDb(async (client) => {
+    await client.query(
+      `INSERT INTO "Payment" (id, "membershipId", "amountCents", method, "paidAt", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $5)`,
+      [id, payment.membershipId, payment.amountCents, payment.method, paidAt],
+    );
+    return id;
+  });
+}

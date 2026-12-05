@@ -1,6 +1,12 @@
 # gym-app
 
-Sistema de gestión para gimnasios: miembros, planes y membresías.
+Sistema de gestión para gimnasios: miembros, planes, membresías, cobros, asistencia y reportes.
+
+- **Miembros, planes y membresías**, con renovación sin cortes y avisos de vencimiento.
+- **Cobros** con método de pago, pagos en cuotas (saldo pendiente), recibos imprimibles y anulación.
+- **Check-in** en recepción: solo entra quien tiene una membresía vigente, una vez por día.
+- **Reportes mensuales** y exportación a CSV (Excel / Google Sheets).
+- **Login** con roles dueño y recepción ([ADR 0003](docs/adr/0003-autenticacion-better-auth.md)).
 
 Construido con Next.js 16, TypeScript, Tailwind CSS, shadcn/ui, Prisma 7 y PostgreSQL. Ver [docs/adr/0001-stack-y-arquitectura.md](docs/adr/0001-stack-y-arquitectura.md) para el porqué de cada decisión.
 
@@ -94,7 +100,7 @@ src/
   app/            rutas y páginas (sin lógica de negocio)
   features/       una carpeta por feature: actions → service → repository
   components/ui/  componentes shadcn/ui
-  lib/            db.ts, env.ts, utils
+  lib/            compartido: db, env, fechas, dinero, CSV, auth
 prisma/           schema, migraciones y seed
 tests/e2e/        tests Playwright
 docs/adr/         decisiones de arquitectura

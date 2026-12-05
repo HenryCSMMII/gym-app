@@ -29,6 +29,14 @@ Hasta ahora cada membresía guardaba solo "lo pagado" (`pricePaidCents`): no se 
 - "Vigente hoy" se consulta en el repository de `checkins` (no importa `memberships`).
 - **Permiso:** `checkins:record` (dueño y recepción).
 
+### Reportes y exportación
+
+- Página `/reports`, una por mes (`?month=YYYY-MM`, sin meses futuros): cobrado (total y por método, con los anulados aparte), miembros nuevos, membresías vendidas y renovaciones (el miembro ya tenía una anterior), visitas (total, promedio por día transcurrido y por día de la semana) y saldos pendientes de cualquier mes.
+- **Exportación CSV** en `/api/export/{members|memberships|payments|checkins}?from=&to=` (días del gimnasio, inclusive). Es un route handler: valida la sesión y el permiso (401/403, no redirige) y los parámetros (400). Por eso `src/proxy.ts` ya no intercepta `/api/*`. Las respuestas llevan `Cache-Control: private, no-store` porque incluyen datos personales.
+- `src/lib/csv.ts`: BOM UTF-8 (acentos en Excel), CRLF, escape RFC 4180 y **protección contra inyección de fórmulas** (un texto que empieza con `= + - @` se antepone con `'`). Los montos van como `35.00`.
+- Decisiones del cliente: CSV en vez de `.xlsx` (sin dependencias) y reportes visibles para **dueño y recepción** (`reports:view`), incluidos los ingresos del dashboard. Si eso cambia, basta con quitar el permiso a `staff`.
+- `reports` es una feature de solo lectura cuyo repository consulta varias tablas (precedente: ADR 0002).
+
 ### Organización
 
-`payments` y `checkins` son features propias. La membresía escribe su pago inicial desde su repository (es parte del caso de uso "asignar"), y la ficha del miembro compone los paneles de `memberships`, `payments` y `checkins` (regla 2 de `CLAUDE.md`). La lista de métodos de pago es compartida (`src/lib/payment-methods.ts`).
+`payments`, `checkins` y `reports` son features propias. La membresía escribe su pago inicial desde su repository (es parte del caso de uso "asignar"), y la ficha del miembro compone los paneles de `memberships`, `payments` y `checkins` (regla 2 de `CLAUDE.md`). La lista de métodos de pago es compartida (`src/lib/payment-methods.ts`).

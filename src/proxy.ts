@@ -18,7 +18,8 @@ export function proxy(request: NextRequest) {
 }
 
 export const config = {
-  // Todo excepto: el login, las rutas del login (/api/auth), los archivos de
-  // Next (_next) y los estáticos (icono, imágenes...).
-  matcher: ["/((?!login|api/auth|_next/|icon\\.svg|favicon\\.ico|.*\\.).*)"],
+  // Todo excepto: el login, las rutas /api (validan la sesión ellas mismas y
+  // responden 401 en vez de redirigir), los archivos de Next (_next) y los
+  // estáticos (icono, imágenes...).
+  matcher: ["/((?!login|api/|_next/|icon\\.svg|favicon\\.ico|.*\\.).*)"],
 };

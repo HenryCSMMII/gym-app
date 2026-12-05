@@ -59,6 +59,7 @@ Reglas (las dos primeras las verifica ESLint):
 - **Layout responsive**: menú arriba en celular, barra lateral desde `md`. Revisar a 390px que no haya scroll horizontal.
 - **Borrar vs. desactivar**: lo que tiene historial (membresías) no se borra, se desactiva. Los pagos no se borran: se anulan (`voidedAt`).
 - **Dinero de una membresía** (ver `docs/adr/0005-pagos-saldos-asistencia.md`): `Membership.priceCents` es el precio acordado; lo cobrado está en `Payment`; saldo = precio − pagos no anulados (calculado, nunca guardado). Métodos de pago y etiquetas en `@/lib/payment-methods`.
+- **Exportar a CSV**: con `toCsv` de `@/lib/csv` (BOM, CRLF, escape y protección contra fórmulas). Las descargas son route handlers en `src/app/api/export/` que validan sesión y permiso y responden 401/403 (el proxy no intercepta `/api/*`).
 - **Impresión**: lo que no debe salir en papel lleva `print:hidden` (el menú lateral ya lo tiene). Ver el recibo en `features/payments/components/payment-receipt.tsx`.
 - **Tests**: `service.test.ts` con el repository mockeado (`vi.mock("./repository")`), `schemas.test.ts` para conversiones, y un E2E por flujo principal en `tests/e2e/`.
 
@@ -69,7 +70,7 @@ src/app/(dashboard)/   rutas con sidebar (route group: no afecta la URL)
 src/features/<f>/      actions · service · repository · schemas · components/ (· rules.ts)
 src/components/ui/     shadcn (generado; se puede editar)
 src/components/layout/ layout compartido (sidebar)
-src/lib/               db.ts · env.ts · dates.ts · format.ts · money.ts · result.ts · action-state.ts · utils.ts
+src/lib/               db.ts · env.ts · dates.ts · format.ts · money.ts · csv.ts · payment-methods.ts · result.ts · action-state.ts · utils.ts · auth/
 src/generated/prisma/  cliente Prisma generado (ignorado por git, NO editar)
 prisma/                schema.prisma · migrations/ · seed.ts
 prisma7.config.ts      config de la CLI de Prisma (URL de BD, seed)
