@@ -1,30 +1,107 @@
 /**
- * CAPA: service (reglas de negocio)
+ * CAPA: service. Reglas de negocio de los miembros.
  *
- * Responsabilidad:
- * - Implementar los casos de uso de la feature: "registrar miembro",
- *   "desactivar miembro", etc.
- * - Aplicar las reglas del negocio. Ej.: el email no puede repetirse; un
- *   miembro con membresía vigente no puede desactivarse sin cancelarla.
- * - Orquestar llamadas al repository de ESTA feature.
- *
- * Reglas:
- * - No importa Prisma ni `@/lib/db`: usa el repository.
- * - No importa código de otras features (p. ej. `@/features/plans`). Si algo
- *   debe compartirse, se mueve a `src/lib` y se discute antes.
- * - No sabe nada de HTTP, FormData, cookies ni Next.js: recibe datos ya
- *   validados y tipados. Así se puede testear con Vitest sin levantar nada.
- * - Señala errores de negocio de forma explícita (p. ej. un resultado
- *   `{ ok: false, error }` o errores de dominio), no con mensajes de Prisma.
- *
- * Ejemplo de lo que irá aquí (aún no implementado):
- *
- *   export async function registerMember(input: CreateMemberInput) {
- *     const existing = await membersRepository.findMemberByEmail(input.email);
- *     if (existing) return { ok: false, error: "EMAIL_TAKEN" } as const;
- *     const member = await membersRepository.createMember(input);
- *     return { ok: true, member } as const;
- *   }
+ * - El email es único (se guarda en minúsculas, ver schemas.ts).
+ * - Un miembro con membresías no se borra: se desactiva, para conservar el historial.
+ * - Los miembros nuevos empiezan activos.
  */
+import { err, ok, type Result } from "@/lib/result";
 
-export {};
+import * as repository from "./repository";
+import type { Member, MemberMembership, MemberStatus } from "./repository";
+import {
+  MEMBERS_PAGE_SIZE,
+  type MemberInput,
+  type MembersQuery,
+} from "./schemas";
+
+export type { Member, MemberMembership, MemberStatus };
+
+export type MemberError = "NOT_FOUND" | "EMAIL_TAKEN" | "HAS_MEMBERSHIPS";
+
+export type MembersPage = {
+  members: Member[];
+  total: number;
+  page: number;
+  pageCount: number;
+};
+
+const statusByFilter = {
+  all: null,
+  active: "ACTIVE",
+  inactive: "INACTIVE",
+} as const satisfies Record<MembersQuery["status"], MemberStatus | null>;
+
+export async function listMembers(query: MembersQuery): Promise<MembersPage> {
+  const { members, total } = await repository.findMembers({
+    text: query.q,
+    status: statusByFilter[query.status],
+    skip: (query.page - 1) * MEMBERS_PAGE_SIZE,
+    take: MEMBERS_PAGE_SIZE,
+  });
+  return {
+    members,
+    total,
+    page: query.page,
+    pageCount: Math.max(1, Math.ceil(total / MEMBERS_PAGE_SIZE)),
+  };
+}
+
+export async function getMemberWithMemberships(
+  id: string,
+): Promise<
+  Result<{ member: Member; memberships: MemberMembership[] }, MemberError>
+> {
+  const member = await repository.findMemberById(id);
+  if (!member) {
+    return err("NOT_FOUND");
+  }
+  const memberships = await repository.findMembershipsByMemberId(id);
+  return ok({ member, memberships });
+}
+
+export async function createMember(
+  input: MemberInput,
+): Promise<Result<Member, MemberError>> {
+  if (await repository.findMemberByEmail(input.email)) {
+    return err("EMAIL_TAKEN");
+  }
+  return ok(await repository.insertMember(input));
+}
+
+export async function updateMember(
+  id: string,
+  input: MemberInput,
+): Promise<Result<Member, MemberError>> {
+  if (!(await repository.findMemberById(id))) {
+    return err("NOT_FOUND");
+  }
+  if (await repository.findMemberByEmail(input.email, id)) {
+    return err("EMAIL_TAKEN");
+  }
+  return ok(await repository.updateMemberById(id, input));
+}
+
+export async function setMemberStatus(
+  id: string,
+  status: MemberStatus,
+): Promise<Result<Member, MemberError>> {
+  if (!(await repository.findMemberById(id))) {
+    return err("NOT_FOUND");
+  }
+  return ok(await repository.updateMemberStatus(id, status));
+}
+
+export async function deleteMember(
+  id: string,
+): Promise<Result<null, MemberError>> {
+  const member = await repository.findMemberById(id);
+  if (!member) {
+    return err("NOT_FOUND");
+  }
+  if (member.membershipCount > 0) {
+    return err("HAS_MEMBERSHIPS");
+  }
+  await repository.deleteMemberById(id);
+  return ok(null);
+}

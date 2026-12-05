@@ -47,7 +47,9 @@ Reglas (las dos primeras las verifica ESLint):
 - **Errores esperados** (duplicado, no encontrado, regla de negocio): el service devuelve `Result` (`ok(data)` / `err("CODIGO")`, en `@/lib/result`), no lanza. La action traduce el código a un mensaje en inglés. Las excepciones son solo para fallos inesperados (los captura `app/(dashboard)/error.tsx`).
 - **Formularios**: Client Component con `useActionState` + componentes `Field`. La action devuelve `FormState` (`@/lib/action-state`) con `fieldErrors` y `values` (React resetea el form tras enviar; `values` conserva lo escrito). Éxito → `toast.success` y cerrar el diálogo.
 - **Acciones sin formulario** (activar, borrar): devuelven `ActionResult` y se llaman dentro de `useTransition`. Borrados con confirmación (`AlertDialog`).
-- **Lecturas de BD en páginas**: Server Component async dentro de `<Suspense>` con un skeleton (Cache Components lo exige para datos no cacheados). Tras mutar: `revalidatePath()` en la action.
+- **Lecturas de BD en páginas**: Server Component async dentro de `<Suspense>` con un skeleton (Cache Components lo exige para datos no cacheados). Tras mutar: `revalidatePath()` en la action. `params`, `searchParams` y hooks de URL (`usePathname`, `useSearchParams`) también van dentro de `<Suspense>`.
+- **Filtros y paginación en la URL** (`?q=&status=&page=`), validados con un esquema Zod con `.catch()` (un valor inválido cae al defecto, no rompe la página). Ver `features/members`.
+- **Fechas**: columnas `DATE` → `formatDate` (UTC). Instantes (`createdAt`) → `formatDayInTimeZone(fecha, env.APP_TIME_ZONE)`.
 - **Borrar vs. desactivar**: lo que tiene historial (membresías) no se borra, se desactiva.
 - **Tests**: `service.test.ts` con el repository mockeado (`vi.mock("./repository")`), `schemas.test.ts` para conversiones, y un E2E por flujo principal en `tests/e2e/`.
 
@@ -90,8 +92,10 @@ pnpm db:studio      # UI para explorar la BD
 - **Prisma 7**: la config está en `prisma7.config.ts` (nombre nuevo; `prisma.config.ts` es legacy). No carga `.env` solo (usa `dotenv`). `migrate dev` **no** regenera el cliente ni corre el seed: tras cambiar el schema, `pnpm db:migrate && pnpm db:generate`. Importar desde `@/generated/prisma/client`, no desde `@prisma/client`.
 - **Next 16**: los tipos de rutas (`PageProps`, `LayoutProps<"/">`) se generan en `.next/`; si `tsc` se queja de rutas inexistentes, usa `pnpm typecheck`. `next lint` no existe; se usa `eslint`.
 - **Cache Components** está activo: el renderizado es dinámico por defecto; lo cacheable se marca explícitamente (`"use cache"`). Consultar `node_modules/next/dist/docs/` antes de usar APIs de caché.
+  - No usar `db.$transaction([...])` en lecturas que se renderizan: Prisma genera un UUID aleatorio y Next lo rechaza en el prerender (`blocking-prerender-crypto`). Para listas, `Promise.all`.
+  - Next conserva la página anterior **oculta en el DOM** (navegación instantánea al volver). En Playwright, si un texto existe en ambas páginas, filtra con `{ visible: true }` o usa un rol más específico.
 - Puerto de Postgres configurable con `DB_PORT` (en `.env`). Ver `.env.example`.
-- **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo.
+- **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo. Los tests corren de a uno (`workers: 1`) y cada archivo vacía la base en su `beforeAll`; para preparar datos rápido usa `tests/e2e/db.ts`.
 
 ## Reglas de trabajo
 

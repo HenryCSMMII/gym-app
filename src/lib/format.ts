@@ -19,3 +19,33 @@ export function centsToDecimalString(cents: number): string {
 export function formatDays(days: number): string {
   return `${days} ${days === 1 ? "day" : "days"}`;
 }
+
+const dateFormat = new Intl.DateTimeFormat("en-US", {
+  year: "numeric",
+  month: "short",
+  day: "numeric",
+  // Las fechas de membresía se guardan como DATE (medianoche UTC): formatear
+  // en UTC evita que se muestren un día antes según la zona horaria.
+  timeZone: "UTC",
+});
+
+/**
+ * Para columnas DATE (sin hora), como las fechas de una membresía.
+ * 2026-12-04 → "Dec 4, 2026"
+ */
+export function formatDate(date: Date): string {
+  return dateFormat.format(date);
+}
+
+/**
+ * Para instantes (fecha + hora, como createdAt): el día que era en
+ * `timeZone` en ese momento. Pasa `env.APP_TIME_ZONE` desde el servidor.
+ */
+export function formatDayInTimeZone(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    year: "numeric",
+    month: "short",
+    day: "numeric",
+    timeZone,
+  }).format(instant);
+}

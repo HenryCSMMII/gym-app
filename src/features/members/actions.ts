@@ -1,31 +1,137 @@
 "use server";
 
 /**
- * CAPA: actions (Server Actions, la "puerta de entrada" desde la UI)
- *
- * Responsabilidad:
- * - Recibir la entrada del cliente (FormData u objetos) y validarla SIEMPRE con
- *   los esquemas Zod de ./schemas.ts. Toda Server Action es un endpoint POST
- *   público: cualquiera puede llamarla sin pasar por nuestra UI.
- * - (Cuando exista autenticación) verificar sesión y permisos aquí.
- * - Llamar al service con datos ya validados.
- * - Traducir el resultado a algo que la UI pueda mostrar (mensajes, errores
- *   por campo) y refrescar la caché de Next.js (revalidatePath / updateTag).
- *
- * Reglas:
- * - Sin reglas de negocio ni Prisma: eso vive en service y repository.
- * - Devolver solo lo que la UI necesita, nunca registros crudos de la base.
- * - "use server" hace que cada función exportada sea una Server Action: aquí
- *   solo se exportan funciones async.
- *
- * Ejemplo de lo que irá aquí (aún no implementado):
- *
- *   export async function createMemberAction(_prev: State, formData: FormData) {
- *     const parsed = createMemberSchema.safeParse(Object.fromEntries(formData));
- *     if (!parsed.success) return { errors: z.flattenError(parsed.error).fieldErrors };
- *     const result = await registerMember(parsed.data);
- *     if (!result.ok) return { message: "Ese email ya está registrado" };
- *     revalidatePath("/members");
- *     return { message: "Miembro creado" };
- *   }
+ * CAPA: actions. Puerta de entrada desde la UI: valida con Zod, llama al
+ * service y traduce el resultado a mensajes para el usuario.
+ * Cada función exportada es un endpoint POST público: se valida TODO.
  */
+import { revalidatePath } from "next/cache";
+import { z } from "zod";
+
+import {
+  type ActionResult,
+  fieldErrorsOf,
+  type FormState,
+  formDataToObject,
+} from "@/lib/action-state";
+
+import {
+  type MemberFormField,
+  memberFormSchema,
+  memberIdSchema,
+} from "./schemas";
+import * as service from "./service";
+import type { MemberError } from "./service";
+
+export type MemberFormState = FormState<MemberFormField>;
+
+const errorMessages: Record<MemberError, string> = {
+  NOT_FOUND: "This member no longer exists.",
+  EMAIL_TAKEN: "Another member already uses this email.",
+  HAS_MEMBERSHIPS:
+    "This member has memberships, so they can't be deleted. Deactivate them instead.",
+};
+
+/** Revalida la lista y todas las fichas (/members/[id]). */
+function revalidateMembers() {
+  revalidatePath("/members", "layout");
+}
+
+async function saveMember(
+  memberId: string | null,
+  formData: FormData,
+): Promise<MemberFormState> {
+  const values = formDataToObject(formData);
+  const parsed = memberFormSchema.safeParse(values);
+  if (!parsed.success) {
+    return {
+      status: "error",
+      fieldErrors: fieldErrorsOf<MemberFormField>(parsed.error),
+      values,
+    };
+  }
+
+  const result = memberId
+    ? await service.updateMember(memberId, parsed.data)
+    : await service.createMember(parsed.data);
+
+  if (!result.ok) {
+    return result.error === "EMAIL_TAKEN"
+      ? {
+          status: "error",
+          fieldErrors: { email: [errorMessages.EMAIL_TAKEN] },
+          values,
+        }
+      : { status: "error", message: errorMessages[result.error], values };
+  }
+
+  revalidateMembers();
+  const fullName = `${result.data.firstName} ${result.data.lastName}`;
+  return {
+    status: "success",
+    message: memberId ? `${fullName} updated.` : `${fullName} added.`,
+  };
+}
+
+export async function createMemberAction(
+  _prev: MemberFormState,
+  formData: FormData,
+): Promise<MemberFormState> {
+  return saveMember(null, formData);
+}
+
+export async function updateMemberAction(
+  memberId: string,
+  _prev: MemberFormState,
+  formData: FormData,
+): Promise<MemberFormState> {
+  const id = memberIdSchema.safeParse(memberId);
+  if (!id.success) {
+    return { status: "error", message: errorMessages.NOT_FOUND };
+  }
+  return saveMember(id.data, formData);
+}
+
+export async function setMemberStatusAction(
+  memberId: string,
+  status: "ACTIVE" | "INACTIVE",
+): Promise<ActionResult> {
+  const input = z
+    .object({ id: memberIdSchema, status: z.enum(["ACTIVE", "INACTIVE"]) })
+    .safeParse({ id: memberId, status });
+  if (!input.success) {
+    return { ok: false, message: "Invalid request." };
+  }
+
+  const result = await service.setMemberStatus(
+    input.data.id,
+    input.data.status,
+  );
+  if (!result.ok) {
+    return { ok: false, message: errorMessages[result.error] };
+  }
+
+  revalidateMembers();
+  const { firstName, lastName, status: newStatus } = result.data;
+  return {
+    ok: true,
+    message: `${firstName} ${lastName} ${newStatus === "ACTIVE" ? "reactivated" : "deactivated"}.`,
+  };
+}
+
+export async function deleteMemberAction(
+  memberId: string,
+): Promise<ActionResult> {
+  const id = memberIdSchema.safeParse(memberId);
+  if (!id.success) {
+    return { ok: false, message: "Invalid request." };
+  }
+
+  const result = await service.deleteMember(id.data);
+  if (!result.ok) {
+    return { ok: false, message: errorMessages[result.error] };
+  }
+
+  revalidateMembers();
+  return { ok: true, message: "Member deleted." };
+}

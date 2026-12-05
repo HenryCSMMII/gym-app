@@ -14,7 +14,23 @@ const envSchema = z.object({
     .enum(["development", "test", "production"])
     .default("development"),
   DATABASE_URL: z.url({ protocol: /^postgres(ql)?$/ }),
+  // Zona horaria del gimnasio (IANA, p. ej. "America/New_York"). Se usa para
+  // mostrar en qué día ocurrió algo (alta de un miembro). El servidor puede
+  // correr en otra zona (en la nube suele ser UTC).
+  APP_TIME_ZONE: z
+    .string()
+    .default("UTC")
+    .refine(isValidTimeZone, { message: "Unknown IANA time zone" }),
 });
+
+function isValidTimeZone(timeZone: string): boolean {
+  try {
+    new Intl.DateTimeFormat("en-US", { timeZone });
+    return true;
+  } catch {
+    return false;
+  }
+}
 
 const parsed = envSchema.safeParse(process.env);
 
