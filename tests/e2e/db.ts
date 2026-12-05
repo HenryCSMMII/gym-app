@@ -37,7 +37,7 @@ export function resetUsers(): Promise<void> {
 export function resetDatabase(): Promise<void> {
   return withDb(async (client) => {
     await client.query(
-      'TRUNCATE TABLE "Payment", "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "CheckIn", "Payment", "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
     );
   });
 }
@@ -132,6 +132,21 @@ export function insertMembership(membership: {
         [newId(), id, paidCents, soldAt],
       );
     }
+    return id;
+  });
+}
+
+/** Entrada de un miembro (por defecto, ahora). */
+export function insertCheckIn(
+  memberId: string,
+  at = new Date(),
+): Promise<string> {
+  const id = newId();
+  return withDb(async (client) => {
+    await client.query(
+      `INSERT INTO "CheckIn" (id, "memberId", "checkedInAt") VALUES ($1, $2, $3)`,
+      [id, memberId, at],
+    );
     return id;
   });
 }

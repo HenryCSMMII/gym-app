@@ -107,6 +107,7 @@ async function main() {
 
   await prisma.$transaction(async (tx) => {
     // Orden inverso a las relaciones (Restrict impide borrar padres con hijos).
+    await tx.checkIn.deleteMany();
     await tx.payment.deleteMany();
     await tx.membership.deleteMany();
     await tx.member.deleteMany();
@@ -183,7 +184,11 @@ async function main() {
       },
     ];
 
-    for (const { memberships, status, ...member } of members) {
+    for (const [
+      index,
+      { memberships, status, ...member },
+    ] of members.entries()) {
+      const isActive = (status ?? MemberStatus.ACTIVE) === MemberStatus.ACTIVE;
       await tx.member.create({
         data: {
           ...member,
@@ -191,18 +196,23 @@ async function main() {
           // Se dio de alta con su primera membresía.
           createdAt: memberships[0].createdAt,
           memberships: { create: memberships },
+          // Visitas de las últimas 3 semanas (los activos), sin incluir hoy.
+          checkIns: {
+            create: isActive ? demoVisits(index, memberships) : [],
+          },
         },
       });
     }
   });
 
-  const [members, plans, memberships] = await Promise.all([
+  const [members, plans, memberships, checkIns] = await Promise.all([
     prisma.member.count(),
     prisma.plan.count(),
     prisma.membership.count(),
+    prisma.checkIn.count(),
   ]);
   console.log(
-    `🌱 Seed completado: ${members} miembros, ${plans} planes, ${memberships} membresías.`,
+    `🌱 Seed completado: ${members} miembros, ${plans} planes, ${memberships} membresías, ${checkIns} visitas.`,
   );
   console.log("🔑 Usuarios de prueba (solo para desarrollo local):");
   for (const user of users) {
@@ -210,6 +220,34 @@ async function main() {
       `   ${user.role.padEnd(5)}  ${user.email}  /  ${user.password}`,
     );
   }
+}
+
+/**
+ * Visitas de prueba: unos 3 días por semana en los últimos 21 días, solo
+ * mientras tenía una membresía vigente, a una hora distinta por miembro.
+ */
+function demoVisits(
+  memberIndex: number,
+  memberships: { startDate: Date; endDate: Date }[],
+) {
+  const visits = [];
+  for (let offset = -21; offset <= -1; offset++) {
+    // ~3 de cada 7 días (módulo positivo: offset es negativo).
+    if ((((offset + memberIndex) % 7) + 7) % 7 > 2) continue;
+    const day = addDays(today, offset);
+    const covered = memberships.some(
+      (m) => fromIsoDate(day) >= m.startDate && fromIsoDate(day) <= m.endDate,
+    );
+    if (!covered) continue;
+    const hour = 6 + ((memberIndex * 3) % 13); // entre las 6 y las 18
+    visits.push({
+      checkedInAt: new Date(
+        startOfDayInTimeZone(day, timeZone).getTime() + hour * 3_600_000,
+      ),
+      recordedById: cashier.id,
+    });
+  }
+  return visits;
 }
 
 /** Usuarios de ejemplo, uno por rol. Contraseñas conocidas: SOLO local. */

@@ -25,6 +25,7 @@ model Member {
   createdAt   DateTime     @default(now())
   updatedAt   DateTime     @updatedAt
   memberships Membership[]
+  checkIns    CheckIn[]
 }
 
 model Plan {
@@ -85,6 +86,7 @@ model User {
   // Pagos que registró o anuló (para los recibos y el historial).
   paymentsRecorded Payment[] @relation("PaymentRecordedBy")
   paymentsVoided   Payment[] @relation("PaymentVoidedBy")
+  checkInsRecorded CheckIn[] @relation("CheckInRecordedBy")
 }
 
 // Sesión iniciada: la cookie del navegador guarda el token. Al cerrar sesión
@@ -179,4 +181,21 @@ model Payment {
 
   @@index([membershipId])
   @@index([paidAt])
+}
+
+// ── Asistencia ──────────────────────────────────────────────────────────────
+
+// Entrada de un miembro al gimnasio (una por día, con membresía vigente).
+model CheckIn {
+  id           String   @id @default(cuid())
+  memberId     String
+  checkedInAt  DateTime @default(now())
+  // Quién la registró en recepción.
+  recordedById String?
+
+  member     Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
+  recordedBy User?  @relation("CheckInRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+
+  @@index([memberId, checkedInAt])
+  @@index([checkedInAt])
 }

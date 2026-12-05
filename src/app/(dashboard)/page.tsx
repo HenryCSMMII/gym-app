@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import { Suspense } from "react";
 
 import { StatTileSkeleton } from "@/components/stat-tile";
+import { CheckInsTile } from "@/features/checkins/components/check-ins-tile";
 import { NewMembersTile } from "@/features/members/components/new-members-tile";
 import {
   MembershipKpiTiles,
@@ -30,13 +31,16 @@ export default function DashboardPage() {
 
       <section
         aria-label="Key metrics"
-        className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4"
+        className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3 2xl:grid-cols-5"
       >
         <Suspense fallback={<MembershipKpiTilesSkeleton />}>
           <MembershipKpiTiles />
         </Suspense>
         <Suspense fallback={<StatTileSkeleton />}>
           <NewMembersTile />
+        </Suspense>
+        <Suspense fallback={<StatTileSkeleton />}>
+          <CheckInsTile />
         </Suspense>
       </section>
 

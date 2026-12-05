@@ -21,6 +21,14 @@ Hasta ahora cada membresía guardaba solo "lo pagado" (`pricePaidCents`): no se 
 - **Permisos:** `payments:record` (dueño y recepción) y `payments:void` (solo el dueño).
 - **Riesgo aceptado:** dos cobros simultáneos sobre la misma membresía podrían pasarse del saldo (se valida y luego se inserta, sin bloqueo). Con una o dos personas en recepción es improbable; si pasa, el dueño anula uno.
 
+### Asistencia (check-in)
+
+- Tabla `CheckIn` (miembro, instante, quién la registró). Página `/check-in` para recepción: busca por nombre o email y registra con un clic. La ficha del miembro muestra sus visitas y el dashboard, las entradas de hoy.
+- **Solo entra quien está ACTIVO y tiene una membresía vigente hoy** (decisión del cliente: se bloquea, no se deja pasar con advertencia). La pantalla ofrece el enlace a la ficha para renovar.
+- **Una entrada por miembro y por día**, con el día en `APP_TIME_ZONE`: un segundo intento informa la hora de la primera. Si la membresía vence en 7 días o menos, el mensaje recuerda renovar.
+- "Vigente hoy" se consulta en el repository de `checkins` (no importa `memberships`).
+- **Permiso:** `checkins:record` (dueño y recepción).
+
 ### Organización
 
-`payments` es una feature propia. La membresía escribe su pago inicial desde su repository (es parte del caso de uso "asignar"), y la ficha del miembro compone los paneles de `memberships` y `payments` (regla 2 de `CLAUDE.md`). La lista de métodos de pago es compartida (`src/lib/payment-methods.ts`).
+`payments` y `checkins` son features propias. La membresía escribe su pago inicial desde su repository (es parte del caso de uso "asignar"), y la ficha del miembro compone los paneles de `memberships`, `payments` y `checkins` (regla 2 de `CLAUDE.md`). La lista de métodos de pago es compartida (`src/lib/payment-methods.ts`).

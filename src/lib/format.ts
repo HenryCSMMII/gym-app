@@ -50,6 +50,15 @@ export function formatDayInTimeZone(instant: Date, timeZone: string): string {
   }).format(instant);
 }
 
+/** Hora de un instante en `timeZone`: "7:15 AM". */
+export function formatTimeInTimeZone(instant: Date, timeZone: string): string {
+  return new Intl.DateTimeFormat("en-US", {
+    hour: "numeric",
+    minute: "2-digit",
+    timeZone,
+  }).format(instant);
+}
+
 const monthFormat = new Intl.DateTimeFormat("en-US", {
   month: "long",
   timeZone: "UTC",
