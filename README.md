@@ -1,36 +1,87 @@
-This is a [Next.js](https://nextjs.org) project bootstrapped with [`create-next-app`](https://nextjs.org/docs/app/api-reference/cli/create-next-app).
+# gym-app
 
-## Getting Started
+Sistema de gestión para gimnasios: miembros, planes y membresías.
 
-First, run the development server:
+Construido con Next.js 16, TypeScript, Tailwind CSS, shadcn/ui, Prisma 7 y PostgreSQL. Ver [docs/adr/0001-stack-y-arquitectura.md](docs/adr/0001-stack-y-arquitectura.md) para el porqué de cada decisión.
+
+## Requisitos
+
+| Herramienta                                                       | Versión                 |
+| ----------------------------------------------------------------- | ----------------------- |
+| [Node.js](https://nodejs.org)                                     | 24 LTS o superior       |
+| [pnpm](https://pnpm.io/installation)                              | 12 (`npm i -g pnpm@12`) |
+| [Docker Desktop](https://www.docker.com/products/docker-desktop/) | corriendo               |
+| [Git](https://git-scm.com)                                        | cualquiera reciente     |
+
+## Levantar el proyecto en local (≈10 minutos)
 
 ```bash
-npm run dev
-# or
-yarn dev
-# or
+# 1. Clonar e instalar dependencias (también genera el cliente Prisma)
+git clone <url-del-repo> gym-app
+cd gym-app
+pnpm install
+
+# 2. Variables de entorno
+cp .env.example .env
+
+# 3. Base de datos: levantar Postgres, aplicar migraciones y cargar datos de prueba
+pnpm db:up
+pnpm db:migrate
+pnpm db:seed
+
+# 4. Arrancar la app
 pnpm dev
-# or
-bun dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) with your browser to see the result.
+Abre <http://localhost:3000>. Deberías ver el dashboard con el menú lateral.
 
-You can start editing the page by modifying `app/page.tsx`. The page auto-updates as you edit the file.
+Para correr los tests E2E la primera vez, instala el navegador de Playwright:
 
-This project uses [`next/font`](https://nextjs.org/docs/app/building-your-application/optimizing/fonts) to automatically optimize and load [Geist](https://vercel.com/font), a new font family for Vercel.
+```bash
+pnpm exec playwright install chromium
+pnpm test:e2e
+```
 
-## Learn More
+### Problemas comunes
 
-To learn more about Next.js, take a look at the following resources:
+- **El puerto 5432 ya está en uso** (tienes otro PostgreSQL instalado): en `.env` cambia `DB_PORT=5433` y el puerto de `DATABASE_URL` a `5433`. Luego `docker compose down && pnpm db:up`.
+- **`Variables de entorno inválidas` al arrancar**: falta `.env` o `DATABASE_URL` está mal. Compáralo con `.env.example`.
+- **`localhost:3000` muestra otra app**: hay otro servidor en ese puerto. Usa `pnpm dev --port 3001`.
+- **`tsc` se queja de rutas que no existen**: usa `pnpm typecheck` (regenera los tipos de rutas de Next.js antes).
 
-- [Next.js Documentation](https://nextjs.org/docs) - learn about Next.js features and API.
-- [Learn Next.js](https://nextjs.org/learn) - an interactive Next.js tutorial.
+## Scripts
 
-You can check out [the Next.js GitHub repository](https://github.com/vercel/next.js) - your feedback and contributions are welcome!
+| Script              | Qué hace                                                    |
+| ------------------- | ----------------------------------------------------------- |
+| `pnpm dev`          | Servidor de desarrollo con hot reload                       |
+| `pnpm build`        | Build de producción                                         |
+| `pnpm start`        | Sirve el build de producción                                |
+| `pnpm lint`         | ESLint (incluye reglas de arquitectura)                     |
+| `pnpm typecheck`    | Genera tipos de rutas y verifica TypeScript                 |
+| `pnpm test`         | Tests unitarios con Vitest (una pasada)                     |
+| `pnpm test:watch`   | Vitest en modo watch                                        |
+| `pnpm test:e2e`     | Tests end-to-end con Playwright (levanta la app en el 3100) |
+| `pnpm format`       | Formatea el código con Prettier                             |
+| `pnpm format:check` | Verifica el formato sin modificar archivos                  |
+| `pnpm db:up`        | Levanta PostgreSQL en Docker y espera a que esté listo      |
+| `pnpm db:migrate`   | Crea y aplica migraciones de Prisma                         |
+| `pnpm db:generate`  | Regenera el cliente Prisma (tras cambiar el schema)         |
+| `pnpm db:seed`      | Carga datos de prueba (borra los existentes)                |
+| `pnpm db:studio`    | Abre Prisma Studio para explorar la base de datos           |
 
-## Deploy on Vercel
+Para detener la base de datos: `docker compose down` (los datos se conservan en un volumen; `docker compose down -v` los borra).
 
-The easiest way to deploy your Next.js app is to use the [Vercel Platform](https://vercel.com/new?utm_medium=default-template&filter=next.js&utm_source=create-next-app&utm_campaign=create-next-app-readme) from the creators of Next.js.
+## Estructura
 
-Check out our [Next.js deployment documentation](https://nextjs.org/docs/app/building-your-application/deploying) for more details.
+```
+src/
+  app/            rutas y páginas (sin lógica de negocio)
+  features/       una carpeta por feature: actions → service → repository
+  components/ui/  componentes shadcn/ui
+  lib/            db.ts, env.ts, utils
+prisma/           schema, migraciones y seed
+tests/e2e/        tests Playwright
+docs/adr/         decisiones de arquitectura
+```
+
+Las reglas de arquitectura y de trabajo están en [CLAUDE.md](CLAUDE.md).
