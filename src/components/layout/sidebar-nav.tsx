@@ -32,7 +32,10 @@ function isActiveHref(href: string, pathname: string | null): boolean {
  */
 export function SidebarNavLinks({ pathname }: { pathname: string | null }) {
   return (
-    <nav aria-label="Main navigation" className="flex flex-col gap-1">
+    <nav
+      aria-label="Main navigation"
+      className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
+    >
       {navItems.map(({ href, label, icon: Icon }) => {
         const isActive = isActiveHref(href, pathname);
         return (
@@ -41,7 +44,7 @@ export function SidebarNavLinks({ pathname }: { pathname: string | null }) {
             href={href}
             aria-current={isActive ? "page" : undefined}
             className={cn(
-              "flex items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
+              "flex shrink-0 items-center gap-2 rounded-md px-3 py-2 text-sm font-medium transition-colors",
               isActive
                 ? "bg-sidebar-primary text-sidebar-primary-foreground"
                 : "text-muted-foreground hover:bg-accent/50 hover:text-foreground",
