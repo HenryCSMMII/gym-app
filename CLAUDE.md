@@ -22,14 +22,14 @@ app/ (página)  →  actions.ts  →  service.ts  →  repository.ts  →  Prism
                   valida (Zod)    reglas negocio   único acceso a BD
 ```
 
-| Capa            | Responsabilidad                                                                    | No debe                                          |
-| --------------- | ---------------------------------------------------------------------------------- | ------------------------------------------------ |
-| `src/app/`      | Rutas, layouts y composición de componentes                                        | Contener lógica de negocio ni acceder a datos    |
-| `actions.ts`    | Server Actions: validar TODA entrada con Zod, (auth), llamar al service, revalidar | Usar Prisma ni implementar reglas de negocio     |
-| `service.ts`    | Casos de uso y reglas de negocio; recibe datos ya validados                        | Importar Prisma/`@/lib/db` ni conocer Next.js    |
-| `repository.ts` | Consultas Prisma con nombres del dominio; devolver solo los campos necesarios      | Decidir reglas de negocio                        |
-| `schemas.ts`    | Esquemas Zod y tipos derivados (`z.infer`)                                         | Tener efectos secundarios                        |
-| `components/`   | UI de la feature                                                                   | Importar el repository o el service directamente |
+| Capa            | Responsabilidad                                                                              | No debe                                                                                 |
+| --------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `src/app/`      | Rutas, layouts y composición de componentes                                                  | Contener lógica de negocio ni acceder a datos                                           |
+| `actions.ts`    | Server Actions: validar TODA entrada con Zod, (auth), llamar al service, revalidar           | Usar Prisma ni implementar reglas de negocio                                            |
+| `service.ts`    | Casos de uso y reglas de negocio; recibe datos ya validados                                  | Importar Prisma/`@/lib/db` ni conocer Next.js                                           |
+| `repository.ts` | Consultas Prisma con nombres del dominio; devolver solo los campos necesarios                | Decidir reglas de negocio                                                               |
+| `schemas.ts`    | Esquemas Zod y tipos derivados (`z.infer`)                                                   | Tener efectos secundarios                                                               |
+| `components/`   | UI de la feature. Server Components leen vía el service; Client Components mutan vía actions | Importar el repository; un Client Component no importa el service (salvo `import type`) |
 
 Reglas (las dos primeras las verifica ESLint):
 
@@ -39,7 +39,17 @@ Reglas (las dos primeras las verifica ESLint):
 4. Toda entrada externa (FormData, params, searchParams) se valida con Zod en el servidor. Una Server Action es un endpoint POST público.
 5. Las Server Actions devuelven solo lo que la UI necesita, nunca registros crudos.
 6. Variables de entorno: usar `env` de `@/lib/env` (validado con Zod), no `process.env`. Variable nueva → agregarla a `env.ts` y `.env.example`.
-7. Dinero en centavos (`Int`), nunca `Float`.
+7. Dinero en centavos (`Int`), nunca `Float`. Moneda: USD. Formatear con `@/lib/format`.
+8. La UI está en **inglés** (textos, mensajes, toasts). Comentarios y docs del código, en español.
+
+## Patrones (referencia: `src/features/plans/`)
+
+- **Errores esperados** (duplicado, no encontrado, regla de negocio): el service devuelve `Result` (`ok(data)` / `err("CODIGO")`, en `@/lib/result`), no lanza. La action traduce el código a un mensaje en inglés. Las excepciones son solo para fallos inesperados (los captura `app/(dashboard)/error.tsx`).
+- **Formularios**: Client Component con `useActionState` + componentes `Field`. La action devuelve `FormState` (`@/lib/action-state`) con `fieldErrors` y `values` (React resetea el form tras enviar; `values` conserva lo escrito). Éxito → `toast.success` y cerrar el diálogo.
+- **Acciones sin formulario** (activar, borrar): devuelven `ActionResult` y se llaman dentro de `useTransition`. Borrados con confirmación (`AlertDialog`).
+- **Lecturas de BD en páginas**: Server Component async dentro de `<Suspense>` con un skeleton (Cache Components lo exige para datos no cacheados). Tras mutar: `revalidatePath()` en la action.
+- **Borrar vs. desactivar**: lo que tiene historial (membresías) no se borra, se desactiva.
+- **Tests**: `service.test.ts` con el repository mockeado (`vi.mock("./repository")`), `schemas.test.ts` para conversiones, y un E2E por flujo principal en `tests/e2e/`.
 
 ## Estructura
 
@@ -81,6 +91,7 @@ pnpm db:studio      # UI para explorar la BD
 - **Next 16**: los tipos de rutas (`PageProps`, `LayoutProps<"/">`) se generan en `.next/`; si `tsc` se queja de rutas inexistentes, usa `pnpm typecheck`. `next lint` no existe; se usa `eslint`.
 - **Cache Components** está activo: el renderizado es dinámico por defecto; lo cacheable se marca explícitamente (`"use cache"`). Consultar `node_modules/next/dist/docs/` antes de usar APIs de caché.
 - Puerto de Postgres configurable con `DB_PORT` (en `.env`). Ver `.env.example`.
+- **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo.
 
 ## Reglas de trabajo
 
