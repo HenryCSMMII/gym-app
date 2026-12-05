@@ -7,13 +7,14 @@ import { useEffect, useRef, useTransition } from "react";
 import { Input } from "@/components/ui/input";
 import { cn } from "@/lib/utils";
 
-import { membershipsQuerySchema } from "../schemas";
+import { parseMembershipsQuery } from "../schemas";
 import { membershipsHref } from "../search-params";
 
 const SEARCH_DEBOUNCE_MS = 300;
 
 /**
- * Búsqueda por miembro o plan. Conserva la vista actual y vuelve a la página 1.
+ * Búsqueda por miembro (nombre o email). Conserva vista, filtros y orden, y
+ * vuelve a la página 1.
  * Usa useSearchParams: debe renderizarse dentro de <Suspense>.
  */
 export function MembershipsSearch() {
@@ -21,9 +22,7 @@ export function MembershipsSearch() {
   const searchParams = useSearchParams();
   const [isPending, startTransition] = useTransition();
   const debounce = useRef<ReturnType<typeof setTimeout>>(undefined);
-  const { q, view } = membershipsQuerySchema.parse(
-    Object.fromEntries(searchParams),
-  );
+  const query = parseMembershipsQuery(new URLSearchParams(searchParams));
 
   useEffect(() => () => clearTimeout(debounce.current), []);
 
@@ -31,9 +30,12 @@ export function MembershipsSearch() {
     clearTimeout(debounce.current);
     debounce.current = setTimeout(() => {
       startTransition(() => {
-        router.replace(membershipsHref({ view, q: value.trim() }), {
-          scroll: false,
-        });
+        router.replace(
+          membershipsHref({ ...query, q: value.trim(), page: 1 }),
+          {
+            scroll: false,
+          },
+        );
       });
     }, SEARCH_DEBOUNCE_MS);
   }
@@ -46,9 +48,9 @@ export function MembershipsSearch() {
       />
       <Input
         type="search"
-        aria-label="Search memberships"
-        placeholder="Search by member or plan"
-        defaultValue={q}
+        aria-label="Search by member"
+        placeholder="Search by member name or email"
+        defaultValue={query.q}
         onChange={(event) => onChange(event.target.value)}
         className="pl-8"
       />

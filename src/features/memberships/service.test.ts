@@ -20,6 +20,7 @@ vi.mock("./repository", () => ({
   insertMembership: vi.fn(),
   findMembershipsPage: vi.fn(),
   countMembershipsByView: vi.fn(),
+  findAllPlanOptions: vi.fn(),
   countMembersWithActiveMembership: vi.fn(),
   countActiveMembers: vi.fn(),
   sumPricePaidSoldBetween: vi.fn(),
@@ -151,7 +152,15 @@ describe("getMembershipsOverview", () => {
 });
 
 describe("listMemberships", () => {
-  it("pagina de a 15, pasa vista/búsqueda/hoy y calcula el estado de cada fila", async () => {
+  const baseQuery = {
+    view: "active" as const,
+    q: "ana",
+    page: 3,
+    plan: [] as string[],
+    dir: "asc" as const,
+  };
+
+  it("pagina de a 15, aplica filtros (dólares → centavos) y orden, y calcula estados", async () => {
     repo.findMembershipsPage.mockResolvedValue({
       rows: [
         {
@@ -173,26 +182,64 @@ describe("listMemberships", () => {
       upcoming: 1,
       expired: 8,
     });
+    repo.findAllPlanOptions.mockResolvedValue([monthly]);
 
     const page = await listMemberships(
-      { view: "active", q: "ana", page: 3 },
+      {
+        ...baseQuery,
+        plan: [monthly.id],
+        endFrom: "2026-12-01",
+        endTo: "2026-12-31",
+        minPaid: 19.99,
+        sort: "paid",
+        dir: "desc",
+      },
       "2026-12-04",
     );
 
+    const filters = {
+      memberText: "ana",
+      planIds: [monthly.id],
+      startFrom: undefined,
+      startTo: undefined,
+      endFrom: "2026-12-01",
+      endTo: "2026-12-31",
+      minPaidCents: 1999,
+      maxPaidCents: undefined,
+    };
     expect(repo.findMembershipsPage).toHaveBeenCalledWith({
       view: "active",
-      text: "ana",
+      filters,
+      sort: { field: "paid", dir: "desc" },
       today: "2026-12-04",
       skip: 30,
       take: 15,
     });
+    // Los conteos de las pestañas respetan búsqueda y filtros.
     expect(repo.countMembershipsByView).toHaveBeenCalledWith(
-      "ana",
+      filters,
       "2026-12-04",
     );
     expect(page.pageCount).toBe(3);
-    expect(page.counts.expired).toBe(8);
+    expect(page.planOptions).toEqual([monthly]);
     expect(page.items[0]).toMatchObject({ status: "UPCOMING", daysLeft: 35 });
+  });
+
+  it("sin columna elegida, deja el orden por defecto de la vista", async () => {
+    repo.findMembershipsPage.mockResolvedValue({ rows: [], total: 0 });
+    repo.countMembershipsByView.mockResolvedValue({
+      all: 0,
+      active: 0,
+      upcoming: 0,
+      expired: 0,
+    });
+    repo.findAllPlanOptions.mockResolvedValue([]);
+
+    await listMemberships({ ...baseQuery, page: 1 }, "2026-12-04");
+
+    expect(repo.findMembershipsPage).toHaveBeenCalledWith(
+      expect.objectContaining({ sort: undefined, skip: 0 }),
+    );
   });
 });
 

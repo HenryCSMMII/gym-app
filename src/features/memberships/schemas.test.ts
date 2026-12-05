@@ -6,6 +6,7 @@ import {
   type MembershipFormField,
   membershipFormSchema,
   membershipsQuerySchema,
+  parseMembershipsQuery,
 } from "./schemas";
 import { membershipsHref } from "./search-params";
 
@@ -58,6 +59,8 @@ describe("membershipsQuerySchema y membershipsHref", () => {
       view: "all",
       q: "",
       page: 1,
+      plan: [],
+      dir: "asc",
     });
     expect(
       membershipsQuerySchema.parse({ view: "zzz", page: "0" }),
@@ -70,6 +73,46 @@ describe("membershipsQuerySchema y membershipsHref", () => {
     );
     expect(membershipsHref({ view: "expired", q: "ana", page: 2 })).toBe(
       "/memberships?view=expired&q=ana&page=2",
+    );
+  });
+
+  it("lee filtros y orden, incluido un plan repetido (?plan=a&plan=b)", () => {
+    const query = parseMembershipsQuery(
+      new URLSearchParams(
+        `plan=${planId}&plan=${planId}x&startFrom=2026-12-01&endTo=2026-02-30&minPaid=20&maxPaid=abc&sort=paid&dir=desc`,
+      ),
+    );
+    expect(query).toMatchObject({
+      plan: [planId, `${planId}x`],
+      startFrom: "2026-12-01",
+      endTo: undefined, // fecha inexistente: se ignora
+      minPaid: 20,
+      maxPaid: undefined, // no es un número: se ignora
+      sort: "paid",
+      dir: "desc",
+    });
+  });
+
+  it("un id de plan inválido descarta el filtro de plan, no la página", () => {
+    expect(
+      parseMembershipsQuery(new URLSearchParams("plan=<script>")).plan,
+    ).toEqual([]);
+  });
+
+  it("la URL incluye filtros y orden, y omite los vacíos", () => {
+    expect(
+      membershipsHref({
+        view: "all",
+        q: "",
+        plan: [planId],
+        endFrom: "2026-12-01",
+        minPaid: 0,
+        sort: "end",
+        dir: "asc",
+        page: 1,
+      }),
+    ).toBe(
+      `/memberships?plan=${planId}&endFrom=2026-12-01&minPaid=0&sort=end&dir=asc`,
     );
   });
 });

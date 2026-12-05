@@ -140,6 +140,20 @@ export type MembershipListRow = MembershipRecord & {
 };
 
 export type MembershipListView = "all" | "active" | "upcoming" | "expired";
+export type MembershipListSort = "member" | "plan" | "start" | "end" | "paid";
+
+/** Filtros de la lista (todos opcionales y combinables). */
+export type MembershipListFilters = {
+  /** Búsqueda por miembro: cada palabra en el nombre, apellido o email. */
+  memberText: string;
+  planIds: string[];
+  startFrom?: IsoDate;
+  startTo?: IsoDate;
+  endFrom?: IsoDate;
+  endTo?: IsoDate;
+  minPaidCents?: number;
+  maxPaidCents?: number;
+};
 
 /** Condición de fechas de cada vista, relativa a "hoy". */
 function viewWhere(
@@ -159,49 +173,104 @@ function viewWhere(
   }
 }
 
-/** Cada palabra debe aparecer en el nombre/email del miembro o en el plan. */
-function textWhere(text: string): Prisma.MembershipWhereInput {
-  const terms = text.split(/\s+/).filter(Boolean);
-  return {
-    AND: terms.map((term) => ({
+const dateRange = (from?: IsoDate, to?: IsoDate) =>
+  from || to
+    ? {
+        ...(from ? { gte: fromIsoDate(from) } : {}),
+        ...(to ? { lte: fromIsoDate(to) } : {}),
+      }
+    : undefined;
+
+function filtersWhere(
+  filters: MembershipListFilters,
+): Prisma.MembershipWhereInput[] {
+  const terms = filters.memberText.split(/\s+/).filter(Boolean);
+  const where: Prisma.MembershipWhereInput[] = terms.map((term) => ({
+    member: {
       OR: [
-        { member: { firstName: { contains: term, mode: "insensitive" } } },
-        { member: { lastName: { contains: term, mode: "insensitive" } } },
-        { member: { email: { contains: term, mode: "insensitive" } } },
-        { plan: { name: { contains: term, mode: "insensitive" } } },
+        { firstName: { contains: term, mode: "insensitive" } },
+        { lastName: { contains: term, mode: "insensitive" } },
+        { email: { contains: term, mode: "insensitive" } },
       ],
-    })),
-  };
+    },
+  }));
+  if (filters.planIds.length > 0) {
+    where.push({ planId: { in: filters.planIds } });
+  }
+  const start = dateRange(filters.startFrom, filters.startTo);
+  if (start) where.push({ startDate: start });
+  const end = dateRange(filters.endFrom, filters.endTo);
+  if (end) where.push({ endDate: end });
+  if (
+    filters.minPaidCents !== undefined ||
+    filters.maxPaidCents !== undefined
+  ) {
+    where.push({
+      pricePaidCents: {
+        ...(filters.minPaidCents !== undefined
+          ? { gte: filters.minPaidCents }
+          : {}),
+        ...(filters.maxPaidCents !== undefined
+          ? { lte: filters.maxPaidCents }
+          : {}),
+      },
+    });
+  }
+  return where;
 }
 
-/** Orden más útil en cada vista. */
+/** Orden por defecto de cada vista (si el usuario no eligió columna). */
 const viewOrder: Record<
   MembershipListView,
   Prisma.MembershipOrderByWithRelationInput[]
 > = {
   // Las que vencen antes, primero (para renovar).
-  active: [{ endDate: "asc" }, { id: "asc" }],
+  active: [{ endDate: "asc" }],
   // Las que empiezan antes, primero.
-  upcoming: [{ startDate: "asc" }, { id: "asc" }],
+  upcoming: [{ startDate: "asc" }],
   // Las que vencieron más recientemente, primero.
-  expired: [{ endDate: "desc" }, { id: "asc" }],
-  all: [{ startDate: "desc" }, { id: "asc" }],
+  expired: [{ endDate: "desc" }],
+  all: [{ startDate: "desc" }],
 };
+
+function sortOrder(
+  sort: MembershipListSort,
+  dir: "asc" | "desc",
+): Prisma.MembershipOrderByWithRelationInput[] {
+  switch (sort) {
+    case "member":
+      return [{ member: { lastName: dir } }, { member: { firstName: dir } }];
+    case "plan":
+      return [{ plan: { name: dir } }, { startDate: "desc" }];
+    case "start":
+      return [{ startDate: dir }];
+    case "end":
+      return [{ endDate: dir }];
+    case "paid":
+      return [{ pricePaidCents: dir }, { startDate: "desc" }];
+  }
+}
 
 export async function findMembershipsPage({
   view,
-  text,
+  filters,
+  sort,
   today,
   skip,
   take,
 }: {
   view: MembershipListView;
-  text: string;
+  filters: MembershipListFilters;
+  sort?: { field: MembershipListSort; dir: "asc" | "desc" };
   today: IsoDate;
   skip: number;
   take: number;
 }): Promise<{ rows: MembershipListRow[]; total: number }> {
-  const where = { ...viewWhere(view, today), ...textWhere(text) };
+  const where = { AND: [viewWhere(view, today), ...filtersWhere(filters)] };
+  const orderBy = [
+    ...(sort ? sortOrder(sort.field, sort.dir) : viewOrder[view]),
+    { id: "asc" as const }, // desempate estable para paginar
+  ];
   // Sin db.$transaction: Next rechaza su id aleatorio durante el prerender.
   const [rows, total] = await Promise.all([
     db.membership.findMany({
@@ -216,7 +285,7 @@ export async function findMembershipsPage({
         plan: { select: { name: true } },
         member: { select: { firstName: true, lastName: true } },
       },
-      orderBy: viewOrder[view],
+      orderBy,
       skip,
       take,
     }),
@@ -235,22 +304,30 @@ export async function findMembershipsPage({
   };
 }
 
-/** Cuántas membresías hay en cada vista (para las pestañas). */
+/** Cuántas membresías hay en cada vista, con los filtros aplicados (pestañas). */
 export async function countMembershipsByView(
-  text: string,
+  filters: MembershipListFilters,
   today: IsoDate,
 ): Promise<Record<MembershipListView, number>> {
   const views = ["all", "active", "upcoming", "expired"] as const;
   const counts = await Promise.all(
     views.map((view) =>
       db.membership.count({
-        where: { ...viewWhere(view, today), ...textWhere(text) },
+        where: { AND: [viewWhere(view, today), ...filtersWhere(filters)] },
       }),
     ),
   );
   return Object.fromEntries(
     views.map((view, i) => [view, counts[i]]),
   ) as Record<MembershipListView, number>;
+}
+
+/** Todos los planes (también inactivos), para el filtro por plan. */
+export async function findAllPlanOptions(): Promise<PlanOption[]> {
+  return db.plan.findMany({
+    select: planOptionSelect,
+    orderBy: [{ isActive: "desc" }, { name: "asc" }],
+  });
 }
 
 // ── Indicadores del dashboard ──────────────────────────────────────────────

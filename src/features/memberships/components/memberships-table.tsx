@@ -1,14 +1,15 @@
 /**
  * Historial global de membresías con vistas (All / Active / Upcoming /
- * Expired). Cada fila lleva una franja y un fondo suave del color de su
- * estado, más un badge con ícono y texto.
+ * Expired), filtros y orden por columna. Cada fila lleva una franja y un
+ * fondo suave del color de su estado, más un badge con ícono y texto.
  * Server Component: lee searchParams, "hoy" y la base. Va dentro de <Suspense>.
  */
-import { IdCardIcon } from "lucide-react";
+import { IdCardIcon, XIcon } from "lucide-react";
 import { io } from "next/cache";
 import Link from "next/link";
 
 import { Pagination } from "@/components/pagination";
+import { buttonVariants } from "@/components/ui/button";
 import { Skeleton } from "@/components/ui/skeleton";
 import {
   Table,
@@ -24,14 +25,22 @@ import { formatCents, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
 import {
+  hasColumnFilters,
   MEMBERSHIPS_PAGE_SIZE,
   type MembershipView,
   membershipViews,
-  membershipsQuerySchema,
+  parseMembershipsQuery,
 } from "../schemas";
-import { membershipsHref } from "../search-params";
+import { membershipsHref, withoutColumnFilters } from "../search-params";
 import { listMemberships } from "../service";
+import {
+  EndDateFilter,
+  PaidFilter,
+  PlanFilter,
+  StartDateFilter,
+} from "./column-filters";
 import { MembershipStatusBadge } from "./membership-status-badge";
+import { SortableHeader } from "./sortable-header";
 import { statusStyles } from "./status-styles";
 
 type SearchParams = Promise<Record<string, string | string[] | undefined>>;
@@ -56,126 +65,169 @@ export async function MembershipsTable({
 }: {
   searchParams: SearchParams;
 }) {
-  const query = membershipsQuerySchema.parse(await searchParams);
+  const query = parseMembershipsQuery(await searchParams);
   await io(); // "hoy" se calcula en cada request
   const today = todayInTimeZone(env.APP_TIME_ZONE);
-  const { items, total, page, pageCount, counts } = await listMemberships(
-    query,
-    today,
-  );
+  const { items, total, page, pageCount, counts, planOptions } =
+    await listMemberships(query, today);
+  const filtered = hasColumnFilters(query);
 
   return (
     <div className="space-y-4">
-      <nav aria-label="Membership views" className="flex flex-wrap gap-1">
-        {membershipViews.map((view) => {
-          const isCurrent = view === query.view;
-          const dot = viewDotClass[view];
-          return (
-            <Link
-              key={view}
-              href={membershipsHref({ view, q: query.q })}
-              scroll={false}
-              aria-current={isCurrent ? "page" : undefined}
-              className={cn(
-                "inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
-                isCurrent
-                  ? "border-foreground/20 bg-secondary text-foreground"
-                  : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
-              )}
-            >
-              {dot && (
-                <span className={cn("size-2 rounded-full", dot)} aria-hidden />
-              )}
-              {viewLabels[view]}
-              <span className="text-muted-foreground tabular-nums">
-                {counts[view]}
-              </span>
-            </Link>
-          );
-        })}
-      </nav>
-
-      {total === 0 ? (
-        <div className="flex flex-col items-center gap-2 rounded-lg border border-dashed p-12 text-center">
-          <IdCardIcon className="size-8 text-muted-foreground" aria-hidden />
-          <p className="font-medium">No memberships here</p>
-          <p className="text-sm text-muted-foreground">
-            {query.q
-              ? "No memberships match your search in this view."
-              : "Memberships appear here once you assign plans to members."}
-          </p>
-        </div>
-      ) : (
-        <>
-          <MembershipsTableShell>
-            {items.map((item) => (
-              <TableRow
-                key={item.id}
-                data-status={item.status}
-                className={cn(statusStyles[item.status].tintClass)}
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <nav aria-label="Membership views" className="flex flex-wrap gap-1">
+          {membershipViews.map((view) => {
+            const isCurrent = view === query.view;
+            const dot = viewDotClass[view];
+            return (
+              <Link
+                key={view}
+                href={membershipsHref({ ...query, view, page: 1 })}
+                scroll={false}
+                aria-current={isCurrent ? "page" : undefined}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-md border px-3 py-1.5 text-sm font-medium transition-colors",
+                  isCurrent
+                    ? "border-foreground/20 bg-secondary text-foreground"
+                    : "border-transparent text-muted-foreground hover:bg-muted hover:text-foreground",
+                )}
               >
-                <TableCell
-                  className={cn(
-                    "border-l-4 pl-3 font-medium",
-                    statusStyles[item.status].stripeClass,
-                  )}
-                >
-                  <Link
-                    href={`/members/${item.memberId}`}
-                    className="hover:underline"
-                  >
-                    {item.memberName}
-                  </Link>
-                </TableCell>
-                <TableCell>{item.planName}</TableCell>
-                <TableCell className="tabular-nums">
-                  {formatDate(fromIsoDate(item.startDate))} –{" "}
-                  {formatDate(fromIsoDate(item.endDate))}
-                </TableCell>
-                <TableCell className="text-right tabular-nums">
-                  {formatCents(item.pricePaidCents)}
-                </TableCell>
-                <TableCell>
-                  <MembershipStatusBadge
-                    status={item.status}
-                    daysLeft={item.daysLeft}
+                {dot && (
+                  <span
+                    className={cn("size-2 rounded-full", dot)}
+                    aria-hidden
                   />
+                )}
+                {viewLabels[view]}
+                <span className="text-muted-foreground tabular-nums">
+                  {counts[view]}
+                </span>
+              </Link>
+            );
+          })}
+        </nav>
+
+        {filtered && (
+          <Link
+            href={membershipsHref(withoutColumnFilters(query))}
+            scroll={false}
+            className={buttonVariants({ variant: "ghost", size: "sm" })}
+          >
+            <XIcon data-icon="inline-start" />
+            Clear column filters
+          </Link>
+        )}
+      </div>
+
+      <div className="overflow-hidden rounded-lg border">
+        <Table>
+          <TableHeader>
+            <TableRow>
+              <SortableHeader
+                label="Member"
+                field="member"
+                query={query}
+                className="border-l-4 border-l-transparent pl-3"
+              />
+              <SortableHeader
+                label="Plan"
+                field="plan"
+                query={query}
+                filter={<PlanFilter plans={planOptions} />}
+              />
+              <SortableHeader
+                label="Start"
+                field="start"
+                query={query}
+                filter={<StartDateFilter />}
+              />
+              <SortableHeader
+                label="End"
+                field="end"
+                query={query}
+                filter={<EndDateFilter />}
+              />
+              <SortableHeader
+                label="Paid"
+                field="paid"
+                query={query}
+                align="right"
+                filter={<PaidFilter />}
+              />
+              <TableHead>Status</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {items.length === 0 ? (
+              <TableRow>
+                <TableCell colSpan={6} className="h-40 text-center">
+                  <div className="flex flex-col items-center gap-2">
+                    <IdCardIcon
+                      className="size-8 text-muted-foreground"
+                      aria-hidden
+                    />
+                    <p className="font-medium">No memberships here</p>
+                    <p className="text-sm text-muted-foreground">
+                      {query.q || filtered
+                        ? "No memberships match your search and filters in this view."
+                        : "Memberships appear here once you assign plans to members."}
+                    </p>
+                  </div>
                 </TableCell>
               </TableRow>
-            ))}
-          </MembershipsTableShell>
+            ) : (
+              items.map((item) => (
+                <TableRow
+                  key={item.id}
+                  data-status={item.status}
+                  className={cn(statusStyles[item.status].tintClass)}
+                >
+                  <TableCell
+                    className={cn(
+                      "border-l-4 pl-3 font-medium",
+                      statusStyles[item.status].stripeClass,
+                    )}
+                  >
+                    <Link
+                      href={`/members/${item.memberId}`}
+                      className="hover:underline"
+                    >
+                      {item.memberName}
+                    </Link>
+                  </TableCell>
+                  <TableCell>{item.planName}</TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatDate(fromIsoDate(item.startDate))}
+                  </TableCell>
+                  <TableCell className="tabular-nums">
+                    {formatDate(fromIsoDate(item.endDate))}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {formatCents(item.pricePaidCents)}
+                  </TableCell>
+                  <TableCell>
+                    <MembershipStatusBadge
+                      status={item.status}
+                      daysLeft={item.daysLeft}
+                    />
+                  </TableCell>
+                </TableRow>
+              ))
+            )}
+          </TableBody>
+        </Table>
+      </div>
 
-          <Pagination
-            page={page}
-            pageCount={pageCount}
-            pageSize={MEMBERSHIPS_PAGE_SIZE}
-            shown={items.length}
-            total={total}
-            hrefFor={(target) => membershipsHref({ ...query, page: target })}
-          />
-        </>
+      {total > 0 && (
+        <Pagination
+          page={page}
+          pageCount={pageCount}
+          pageSize={MEMBERSHIPS_PAGE_SIZE}
+          shown={items.length}
+          total={total}
+          hrefFor={(target) => membershipsHref({ ...query, page: target })}
+        />
       )}
-    </div>
-  );
-}
-
-function MembershipsTableShell({ children }: { children: React.ReactNode }) {
-  return (
-    <div className="overflow-hidden rounded-lg border">
-      <Table>
-        <TableHeader>
-          <TableRow>
-            <TableHead className="border-l-4 border-l-transparent pl-3">
-              Member
-            </TableHead>
-            <TableHead>Plan</TableHead>
-            <TableHead>Period</TableHead>
-            <TableHead className="text-right">Paid</TableHead>
-            <TableHead>Status</TableHead>
-          </TableRow>
-        </TableHeader>
-        <TableBody>{children}</TableBody>
-      </Table>
     </div>
   );
 }
@@ -184,17 +236,7 @@ export function MembershipsTableSkeleton() {
   return (
     <div className="space-y-4">
       <Skeleton className="h-8 w-96" />
-      <MembershipsTableShell>
-        {Array.from({ length: 5 }, (_, i) => (
-          <TableRow key={i}>
-            {Array.from({ length: 5 }, (_, j) => (
-              <TableCell key={j} className={j === 0 ? "pl-3" : undefined}>
-                <Skeleton className="h-5 w-full" />
-              </TableCell>
-            ))}
-          </TableRow>
-        ))}
-      </MembershipsTableShell>
+      <Skeleton className="h-72 w-full" />
     </div>
   );
 }

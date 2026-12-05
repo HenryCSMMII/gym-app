@@ -24,6 +24,7 @@ import { err, ok, type Result } from "@/lib/result";
 
 import * as repository from "./repository";
 import type {
+  MembershipListFilters,
   MembershipListRow,
   MembershipRecord,
   PlanOption,
@@ -138,23 +139,40 @@ export type MembershipsPage = {
   total: number;
   page: number;
   pageCount: number;
-  /** Cantidad por vista (con la búsqueda aplicada), para las pestañas. */
+  /** Cantidad por vista (con búsqueda y filtros aplicados), para las pestañas. */
   counts: Record<MembershipsQuery["view"], number>;
+  /** Todos los planes, para el filtro por plan. */
+  planOptions: PlanOption[];
 };
+
+const toCents = (dollars?: number) =>
+  dollars === undefined ? undefined : Math.round(dollars * 100);
 
 export async function listMemberships(
   query: MembershipsQuery,
   today: IsoDate,
 ): Promise<MembershipsPage> {
-  const [{ rows, total }, counts] = await Promise.all([
+  const filters: MembershipListFilters = {
+    memberText: query.q,
+    planIds: query.plan,
+    startFrom: query.startFrom,
+    startTo: query.startTo,
+    endFrom: query.endFrom,
+    endTo: query.endTo,
+    minPaidCents: toCents(query.minPaid),
+    maxPaidCents: toCents(query.maxPaid),
+  };
+  const [{ rows, total }, counts, planOptions] = await Promise.all([
     repository.findMembershipsPage({
       view: query.view,
-      text: query.q,
+      filters,
+      sort: query.sort ? { field: query.sort, dir: query.dir } : undefined,
       today,
       skip: (query.page - 1) * MEMBERSHIPS_PAGE_SIZE,
       take: MEMBERSHIPS_PAGE_SIZE,
     }),
-    repository.countMembershipsByView(query.q, today),
+    repository.countMembershipsByView(filters, today),
+    repository.findAllPlanOptions(),
   ]);
 
   return {
@@ -163,6 +181,7 @@ export async function listMemberships(
     page: query.page,
     pageCount: Math.max(1, Math.ceil(total / MEMBERSHIPS_PAGE_SIZE)),
     counts,
+    planOptions,
   };
 }
 
