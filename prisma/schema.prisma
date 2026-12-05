@@ -40,13 +40,17 @@ model Plan {
 }
 
 model Membership {
-  id        String   @id @default(cuid())
-  memberId  String
-  planId    String
-  // Solo fecha (sin hora): una membresía cubre días de calendario.
-  startDate DateTime @db.Date
-  endDate   DateTime @db.Date
-  createdAt DateTime @default(now())
+  id             String   @id @default(cuid())
+  memberId       String
+  planId         String
+  // Solo fecha (sin hora). Ambas inclusive: un plan de 30 días que empieza
+  // el 1 de enero termina el 30 de enero.
+  startDate      DateTime @db.Date
+  endDate        DateTime @db.Date
+  // Lo que pagó el miembro, en centavos. Es una "foto" del precio al
+  // comprar: no cambia si luego cambia el precio del plan, y admite descuentos.
+  pricePaidCents Int
+  createdAt      DateTime @default(now())
 
   // Restrict: no se puede borrar un miembro o plan con membresías (se preserva el historial).
   member Member @relation(fields: [memberId], references: [id], onDelete: Restrict)

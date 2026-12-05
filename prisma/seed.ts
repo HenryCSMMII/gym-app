@@ -12,6 +12,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { MemberStatus, PrismaClient } from "../src/generated/prisma/client";
+import { addDays, fromIsoDate, todayInTimeZone } from "../src/lib/dates";
 
 const connectionString = process.env.DATABASE_URL;
 if (!connectionString) {
@@ -22,18 +23,25 @@ const prisma = new PrismaClient({
   adapter: new PrismaPg({ connectionString }),
 });
 
-/** Fecha de hoy (sin hora) desplazada `offset` días. */
-function day(offset: number): Date {
-  const d = new Date();
-  d.setUTCHours(0, 0, 0, 0);
-  d.setUTCDate(d.getUTCDate() + offset);
-  return d;
-}
+// "Hoy" en la zona horaria del gimnasio, para que las fechas de prueba
+// queden alineadas con lo que muestra la app.
+const today = todayInTimeZone(process.env.APP_TIME_ZONE ?? "UTC");
 
-function addDays(date: Date, days: number): Date {
-  const d = new Date(date);
-  d.setUTCDate(d.getUTCDate() + days);
-  return d;
+type PlanRef = { id: string; durationDays: number; priceCents: number };
+
+/** Membresía de prueba: empieza `startOffset` días desde hoy (fin inclusive). */
+function membership(
+  plan: PlanRef,
+  startOffset: number,
+  pricePaidCents?: number,
+) {
+  const startDate = addDays(today, startOffset);
+  return {
+    planId: plan.id,
+    startDate: fromIsoDate(startDate),
+    endDate: fromIsoDate(addDays(startDate, plan.durationDays - 1)),
+    pricePaidCents: pricePaidCents ?? plan.priceCents,
+  };
 }
 
 async function main() {
@@ -57,36 +65,38 @@ async function main() {
 
     const members = [
       {
+        // Historial: un primer mes con descuento y luego el plan anual.
         firstName: "Lucía",
         lastName: "Fernández",
         email: "lucia.fernandez@example.com",
         phone: "+51 987 654 321",
-        plan: annual,
-        startOffset: -120,
+        memberships: [
+          membership(monthly, -160, 2500),
+          membership(annual, -130),
+        ],
       },
       {
         firstName: "Mateo",
         lastName: "Rojas",
         email: "mateo.rojas@example.com",
         phone: "+51 912 345 678",
-        plan: monthly,
-        startOffset: -10,
+        memberships: [membership(monthly, -10)],
       },
       {
+        // Vence en pocos días (aparece como "Ends in 4 days").
         firstName: "Valentina",
         lastName: "Torres",
         email: "valentina.torres@example.com",
         phone: null,
-        plan: quarterly,
-        startOffset: -45,
+        memberships: [membership(quarterly, -85)],
       },
       {
+        // Dos meses seguidos (renovación); el actual vence en 2 días.
         firstName: "Diego",
         lastName: "Castillo",
         email: "diego.castillo@example.com",
         phone: "+51 945 112 233",
-        plan: monthly,
-        startOffset: -3,
+        memberships: [membership(monthly, -57), membership(monthly, -27)],
       },
       {
         // Miembro inactivo con una membresía ya vencida.
@@ -94,28 +104,17 @@ async function main() {
         lastName: "Vargas",
         email: "camila.vargas@example.com",
         phone: "+51 956 778 899",
-        plan: monthly,
-        startOffset: -75,
         status: MemberStatus.INACTIVE,
+        memberships: [membership(monthly, -75)],
       },
     ];
 
-    for (const m of members) {
-      const startDate = day(m.startOffset);
+    for (const { memberships, status, ...member } of members) {
       await tx.member.create({
         data: {
-          firstName: m.firstName,
-          lastName: m.lastName,
-          email: m.email,
-          phone: m.phone,
-          status: m.status ?? MemberStatus.ACTIVE,
-          memberships: {
-            create: {
-              planId: m.plan.id,
-              startDate,
-              endDate: addDays(startDate, m.plan.durationDays),
-            },
-          },
+          ...member,
+          status: status ?? MemberStatus.ACTIVE,
+          memberships: { create: memberships },
         },
       });
     }
