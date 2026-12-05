@@ -1,5 +1,7 @@
 import { z } from "zod";
 
+import { dollarsToCentsSchema } from "@/lib/money";
+
 /**
  * CAPA: schemas. Contratos de datos de la feature plans (ver members/schemas.ts).
  */
@@ -18,10 +20,7 @@ export const planFormSchema = z
       .trim()
       .min(1, "Name is required")
       .max(60, "Name must be 60 characters or less"),
-    price: z
-      .string()
-      .trim()
-      .regex(/^\d{1,6}(\.\d{1,2})?$/, "Enter a price like 35 or 35.50"),
+    price: dollarsToCentsSchema("Enter a price like 35 or 35.50"),
     durationDays: z
       .string()
       .trim()
@@ -35,10 +34,7 @@ export const planFormSchema = z
           .max(3650, "Duration must be 3650 days or less"),
       ),
   })
-  .transform(({ price, ...rest }) => ({
-    ...rest,
-    priceCents: Math.round(Number(price) * 100),
-  }));
+  .transform(({ price, ...rest }) => ({ ...rest, priceCents: price }));
 
 /** Nombres de los campos del formulario (para errores por campo). */
 export type PlanFormField = keyof z.input<typeof planFormSchema>;
