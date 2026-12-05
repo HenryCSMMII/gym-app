@@ -42,6 +42,8 @@ pnpm exec playwright install chromium
 pnpm test:e2e
 ```
 
+Los E2E usan una base de datos aparte (`E2E_DATABASE_URL`, por defecto `gym_test`), que se crea sola y se **vacía en cada corrida**; tus datos de desarrollo no se tocan.
+
 ### Problemas comunes
 
 - **El puerto 5432 ya está en uso** (tienes otro PostgreSQL instalado): en `.env` cambia `DB_PORT=5433` y el puerto de `DATABASE_URL` a `5433`. Luego `docker compose down && pnpm db:up`.

@@ -1,11 +1,15 @@
 import { defineConfig, devices } from "@playwright/test";
 
+import { getE2EDatabaseUrl } from "./tests/e2e/database-url";
+
 // Puerto propio para E2E, para no chocar con otros servidores en el 3000.
 const PORT = 3100;
 const baseURL = `http://localhost:${PORT}`;
 
 export default defineConfig({
   testDir: "./tests/e2e",
+  // Migra y vacía la base de E2E (gym_test) antes de empezar.
+  globalSetup: "./tests/e2e/global-setup.ts",
   fullyParallel: true,
   // En CI falla si alguien dejó un test.only por error.
   forbidOnly: !!process.env.CI,
@@ -18,12 +22,15 @@ export default defineConfig({
     trace: "on-first-retry",
   },
   projects: [{ name: "chromium", use: { ...devices["Desktop Chrome"] } }],
-  // Playwright levanta la app antes de los tests (y reutiliza una ya levantada
-  // en local). Requiere la base de datos corriendo: pnpm db:up.
+  // Playwright levanta su propia instancia de la app conectada a la base de
+  // E2E. No reutiliza un servidor ya levantado: podría estar usando la base de
+  // desarrollo. Requiere Postgres corriendo: pnpm db:up.
   webServer: {
     command: `pnpm dev --port ${PORT}`,
     url: baseURL,
-    reuseExistingServer: !process.env.CI,
+    reuseExistingServer: false,
     timeout: 120_000,
+    // Las variables del proceso tienen prioridad sobre .env en Next.js.
+    env: { DATABASE_URL: getE2EDatabaseUrl() },
   },
 });
