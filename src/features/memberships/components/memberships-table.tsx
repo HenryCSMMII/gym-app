@@ -36,7 +36,7 @@ import { membershipsHref, withoutColumnFilters } from "../search-params";
 import { listMemberships } from "../service";
 import {
   EndDateFilter,
-  PaidFilter,
+  PriceFilter,
   PlanFilter,
   StartDateFilter,
 } from "./column-filters";
@@ -51,6 +51,7 @@ const viewLabels: Record<MembershipView, string> = {
   active: "Active",
   upcoming: "Upcoming",
   expired: "Expired",
+  balance: "With balance",
 };
 
 /** Color de cada pestaña: el mismo punto que identifica las filas. */
@@ -59,6 +60,7 @@ const viewDotClass: Record<MembershipView, string | null> = {
   active: "bg-status-active",
   upcoming: "bg-status-upcoming",
   expired: "bg-status-expired",
+  balance: null,
 };
 
 export async function MembershipsTable({
@@ -151,19 +153,20 @@ export async function MembershipsTable({
                 filter={<EndDateFilter />}
               />
               <SortableHeader
-                label="Paid"
-                field="paid"
+                label="Price"
+                field="price"
                 query={query}
                 align="right"
-                filter={<PaidFilter />}
+                filter={<PriceFilter />}
               />
+              <TableHead className="text-right">Balance</TableHead>
               <TableHead>Status</TableHead>
             </TableRow>
           </TableHeader>
           <TableBody>
             {items.length === 0 ? (
               <TableRow>
-                <TableCell colSpan={6} className="h-40 text-center">
+                <TableCell colSpan={7} className="h-40 text-center">
                   <div className="flex flex-col items-center gap-2">
                     <IdCardIcon
                       className="size-8 text-muted-foreground"
@@ -206,7 +209,16 @@ export async function MembershipsTable({
                     {formatDate(fromIsoDate(item.endDate))}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(item.pricePaidCents)}
+                    {formatCents(item.priceCents)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {item.balanceCents > 0 ? (
+                      <span className="font-medium text-destructive">
+                        {formatCents(item.balanceCents)}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">—</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <MembershipStatusBadge

@@ -37,7 +37,7 @@ export function resetUsers(): Promise<void> {
 export function resetDatabase(): Promise<void> {
   return withDb(async (client) => {
     await client.query(
-      'TRUNCATE TABLE "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "Payment", "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
     );
   });
 }
@@ -92,20 +92,28 @@ export function insertPlan(plan: {
   });
 }
 
+/**
+ * Membresía + su pago inicial (por defecto, el precio completo, en efectivo,
+ * en la fecha de venta). `paidCents: 0` la deja sin pagar (todo es saldo).
+ */
 export function insertMembership(membership: {
   memberId: string;
   planId: string;
   /** "YYYY-MM-DD" */
   startDate: string;
   endDate: string;
-  pricePaidCents: number;
-  /** Fecha de venta (por defecto, ahora). */
+  priceCents: number;
+  /** Cobrado al vender (por defecto, el precio completo). */
+  paidCents?: number;
+  /** Fecha de venta y de cobro (por defecto, ahora). */
   createdAt?: Date;
 }): Promise<string> {
   const id = newId();
+  const soldAt = membership.createdAt ?? new Date();
+  const paidCents = membership.paidCents ?? membership.priceCents;
   return withDb(async (client) => {
     await client.query(
-      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "pricePaidCents", "createdAt")
+      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "priceCents", "createdAt")
        VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         id,
@@ -113,10 +121,17 @@ export function insertMembership(membership: {
         membership.planId,
         membership.startDate,
         membership.endDate,
-        membership.pricePaidCents,
-        membership.createdAt ?? new Date(),
+        membership.priceCents,
+        soldAt,
       ],
     );
+    if (paidCents > 0) {
+      await client.query(
+        `INSERT INTO "Payment" (id, "membershipId", "amountCents", method, "paidAt", "createdAt")
+         VALUES ($1, $2, $3, 'CASH', $4, $4)`,
+        [newId(), id, paidCents, soldAt],
+      );
+    }
     return id;
   });
 }

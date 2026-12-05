@@ -24,6 +24,8 @@ const envSchema = z.object({
     .string()
     .default("UTC")
     .refine(isValidTimeZone, { message: "Unknown IANA time zone" }),
+  // Nombre del gimnasio (encabezado de los recibos). Uno por instalación.
+  GYM_NAME: z.string().trim().min(1).max(100).default("Gym App"),
   // Clave para firmar las cookies de sesión. Única por instalación y secreta.
   // Generar con: openssl rand -base64 32
   BETTER_AUTH_SECRET: z

@@ -12,7 +12,11 @@ import "dotenv/config";
 
 import { PrismaPg } from "@prisma/adapter-pg";
 
-import { MemberStatus, PrismaClient } from "../src/generated/prisma/client";
+import {
+  MemberStatus,
+  PaymentMethod,
+  PrismaClient,
+} from "../src/generated/prisma/client";
 import { auth } from "../src/lib/auth/server";
 import {
   addDays,
@@ -48,26 +52,62 @@ const today = todayInTimeZone(timeZone);
 
 type PlanRef = { id: string; durationDays: number; priceCents: number };
 
-/** Membresía de prueba: empieza `startOffset` días desde hoy (fin inclusive). */
+/** Quién cobra en los datos de prueba (lo completa main con los usuarios). */
+const cashier = { id: "" };
+
+/**
+ * Membresía de prueba: empieza `startOffset` días desde hoy (fin inclusive)
+ * y se cobra ese día. `paidCents` menor al precio deja saldo pendiente.
+ */
 function membership(
   plan: PlanRef,
   startOffset: number,
-  pricePaidCents?: number,
+  {
+    priceCents = plan.priceCents,
+    paidCents = priceCents,
+    method = PaymentMethod.CARD,
+  }: { priceCents?: number; paidCents?: number; method?: PaymentMethod } = {},
 ) {
   const startDate = addDays(today, startOffset);
+  // Se "vendió" (y cobró) a media mañana del día que empezó.
+  const soldAt = new Date(
+    startOfDayInTimeZone(startDate, timeZone).getTime() + 10 * 3_600_000,
+  );
   return {
     planId: plan.id,
     startDate: fromIsoDate(startDate),
     endDate: fromIsoDate(addDays(startDate, plan.durationDays - 1)),
-    pricePaidCents: pricePaidCents ?? plan.priceCents,
-    // Se "vendió" el día que empezó: así los ingresos por mes son realistas.
-    createdAt: startOfDayInTimeZone(startDate, timeZone),
+    priceCents,
+    createdAt: soldAt,
+    payments: {
+      create:
+        paidCents > 0
+          ? [
+              {
+                amountCents: paidCents,
+                method,
+                paidAt: soldAt,
+                createdAt: soldAt,
+                recordedById: cashier.id,
+              },
+            ]
+          : [],
+    },
   };
 }
 
 async function main() {
+  const users = await seedUsers();
+  // Los cobros de prueba los registra recepción.
+  const staff = await prisma.user.findUniqueOrThrow({
+    where: { email: DEMO_USERS[1].email },
+    select: { id: true },
+  });
+  cashier.id = staff.id;
+
   await prisma.$transaction(async (tx) => {
     // Orden inverso a las relaciones (Restrict impide borrar padres con hijos).
+    await tx.payment.deleteMany();
     await tx.membership.deleteMany();
     await tx.member.deleteMany();
     await tx.plan.deleteMany();
@@ -92,8 +132,11 @@ async function main() {
         email: "lucia.fernandez@example.com",
         phone: "+51 987 654 321",
         memberships: [
-          membership(monthly, -160, 2500),
-          membership(annual, -130),
+          membership(monthly, -160, {
+            priceCents: 2500,
+            method: PaymentMethod.CASH,
+          }),
+          membership(annual, -130, { method: PaymentMethod.TRANSFER }),
         ],
       },
       {
@@ -101,7 +144,13 @@ async function main() {
         lastName: "Rojas",
         email: "mateo.rojas@example.com",
         phone: "+51 912 345 678",
-        memberships: [membership(monthly, -10)],
+        // Pagó una parte: le quedan $15 de saldo.
+        memberships: [
+          membership(monthly, -10, {
+            paidCents: 2000,
+            method: PaymentMethod.CASH,
+          }),
+        ],
       },
       {
         // Vence en pocos días (aparece como "Ends in 4 days").
@@ -117,7 +166,11 @@ async function main() {
         lastName: "Castillo",
         email: "diego.castillo@example.com",
         phone: "+51 945 112 233",
-        memberships: [membership(monthly, -57), membership(monthly, -27)],
+        // La renovación aún no la pagó (todo el precio es saldo).
+        memberships: [
+          membership(monthly, -57),
+          membership(monthly, -27, { paidCents: 0 }),
+        ],
       },
       {
         // Miembro inactivo con una membresía ya vencida.
@@ -126,7 +179,7 @@ async function main() {
         email: "camila.vargas@example.com",
         phone: "+51 956 778 899",
         status: MemberStatus.INACTIVE,
-        memberships: [membership(monthly, -75)],
+        memberships: [membership(monthly, -75, { method: PaymentMethod.CASH })],
       },
     ];
 
@@ -142,8 +195,6 @@ async function main() {
       });
     }
   });
-
-  const users = await seedUsers();
 
   const [members, plans, memberships] = await Promise.all([
     prisma.member.count(),

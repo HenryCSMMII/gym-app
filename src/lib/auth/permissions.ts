@@ -5,8 +5,9 @@
  * cada action vuelve a comprobar el permiso.
  *
  * - owner (dueño): todo.
- * - staff (recepción): opera el día a día (miembros y membresías), pero no
- *   borra, no toca los planes ni administra usuarios.
+ * - staff (recepción): opera el día a día (miembros, membresías, cobros,
+ *   asistencia y reportes), pero no borra, no anula pagos, no toca los planes
+ *   ni administra usuarios.
  */
 export const ROLES = ["owner", "staff"] as const;
 export type Role = (typeof ROLES)[number];
@@ -16,10 +17,20 @@ const permissionsByRole = {
     "members:write",
     "members:delete",
     "memberships:assign",
+    "payments:record",
+    "payments:void",
+    "checkins:record",
+    "reports:view",
     "plans:manage",
     "users:manage",
   ],
-  staff: ["members:write", "memberships:assign"],
+  staff: [
+    "members:write",
+    "memberships:assign",
+    "payments:record",
+    "checkins:record",
+    "reports:view",
+  ],
 } as const satisfies Record<Role, readonly string[]>;
 
 export type Permission = (typeof permissionsByRole)["owner"][number];

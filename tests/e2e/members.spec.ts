@@ -47,7 +47,7 @@ test.beforeAll(async () => {
     planId,
     startDate: "2026-01-01",
     endDate: "2026-01-30",
-    pricePaidCents: 3500,
+    priceCents: 3500,
   });
 });
 

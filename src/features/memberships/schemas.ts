@@ -2,6 +2,7 @@ import { z } from "zod";
 
 import { isIsoDate } from "@/lib/dates";
 import { dollarsToCentsSchema } from "@/lib/money";
+import { paymentMethodSchema } from "@/lib/payment-methods";
 
 /**
  * CAPA: schemas. Contratos de datos de la feature memberships.
@@ -9,7 +10,11 @@ import { dollarsToCentsSchema } from "@/lib/money";
 
 export const memberIdSchema = z.cuid({ message: "Invalid member id" });
 
-/** Formulario para asignar (o renovar) un plan a un miembro. */
+/**
+ * Formulario para asignar (o renovar) un plan a un miembro, con su pago
+ * inicial: precio acordado (por defecto el del plan; admite descuento) y
+ * cuánto paga ahora (de 0 al precio; lo que falte queda como saldo).
+ */
 export const membershipFormSchema = z
   .object({
     planId: z.cuid({ message: "Choose a plan" }),
@@ -17,21 +22,29 @@ export const membershipFormSchema = z
       .string()
       .trim()
       .refine(isIsoDate, { message: "Enter a valid start date" }),
-    pricePaid: dollarsToCentsSchema(),
+    price: dollarsToCentsSchema(),
+    amountPaid: dollarsToCentsSchema(),
+    method: paymentMethodSchema,
   })
-  .transform(({ pricePaid, ...rest }) => ({
+  .refine(({ price, amountPaid }) => amountPaid <= price, {
+    path: ["amountPaid"],
+    message: "Can't be more than the price.",
+  })
+  .transform(({ price, amountPaid, ...rest }) => ({
     ...rest,
-    pricePaidCents: pricePaid,
+    priceCents: price,
+    amountPaidCents: amountPaid,
   }));
 
 export type MembershipFormField = keyof z.input<typeof membershipFormSchema>;
 
-/** { planId, startDate: "YYYY-MM-DD", pricePaidCents } */
+/** { planId, startDate: "YYYY-MM-DD", priceCents, amountPaidCents, method } */
 export type MembershipInput = z.output<typeof membershipFormSchema>;
 
 // ── Parámetros de la lista /memberships ────────────────────────────────────
 // ?view= &q= &page= &plan=<id>&plan=<id> &startFrom= &startTo= &endFrom= &endTo=
-// &minPaid= &maxPaid= (dólares) &sort= &dir=
+// &minPrice= &maxPrice= (dólares, precio acordado) &sort= &dir=
+// view=balance: membresías con saldo pendiente.
 
 export const MEMBERSHIPS_PAGE_SIZE = 15;
 
@@ -40,6 +53,7 @@ export const membershipViews = [
   "active",
   "upcoming",
   "expired",
+  "balance",
 ] as const;
 export type MembershipView = (typeof membershipViews)[number];
 
@@ -49,7 +63,7 @@ export const membershipSortFields = [
   "plan",
   "start",
   "end",
-  "paid",
+  "price",
 ] as const;
 export type MembershipSortField = (typeof membershipSortFields)[number];
 export type SortDirection = "asc" | "desc";
@@ -87,8 +101,8 @@ export const membershipsQuerySchema = z.object({
   startTo: optionalIsoDate,
   endFrom: optionalIsoDate,
   endTo: optionalIsoDate,
-  minPaid: optionalDollars,
-  maxPaid: optionalDollars,
+  minPrice: optionalDollars,
+  maxPrice: optionalDollars,
   sort: z.enum(membershipSortFields).optional().catch(undefined),
   dir: z.enum(["asc", "desc"]).catch("asc"),
 });
@@ -119,8 +133,8 @@ export function hasColumnFilters(query: MembershipsQuery): boolean {
       query.startTo,
       query.endFrom,
       query.endTo,
-      query.minPaid,
-      query.maxPaid,
+      query.minPrice,
+      query.maxPrice,
     ].some((value) => value !== undefined)
   );
 }

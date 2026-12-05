@@ -26,6 +26,7 @@ Cada gimnasio tiene su propia app y su propia base de datos (ver [ADR 0004](adr/
    | `BETTER_AUTH_SECRET` | Una clave **nueva** para este gimnasio: `openssl rand -base64 32` |
    | `BETTER_AUTH_URL`    | La dirección pública, p. ej. `https://acme.tuapp.com`             |
    | `APP_TIME_ZONE`      | Zona horaria del gimnasio, p. ej. `America/Bogota`                |
+   | `GYM_NAME`           | Nombre del gimnasio (sale en los recibos), p. ej. `Acme Fitness`  |
 
    Nunca reutilices `BETTER_AUTH_SECRET` entre gimnasios ni lo subas al repositorio.
 

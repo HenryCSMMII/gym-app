@@ -122,8 +122,8 @@ type RangeFilterProps = {
   /** Nombre de la columna, en minúsculas ("start date"). */
   label: string;
   kind: "date" | "money";
-  fromKey: "startFrom" | "endFrom" | "minPaid";
-  toKey: "startTo" | "endTo" | "maxPaid";
+  fromKey: "startFrom" | "endFrom" | "minPrice";
+  toKey: "startTo" | "endTo" | "maxPrice";
 };
 
 function RangeFilter({ label, kind, fromKey, toKey }: RangeFilterProps) {
@@ -229,13 +229,13 @@ export function EndDateFilter() {
   );
 }
 
-export function PaidFilter() {
+export function PriceFilter() {
   return (
     <RangeFilter
-      label="amount paid"
+      label="price"
       kind="money"
-      fromKey="minPaid"
-      toKey="maxPaid"
+      fromKey="minPrice"
+      toKey="maxPrice"
     />
   );
 }

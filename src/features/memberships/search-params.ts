@@ -13,8 +13,10 @@ export function membershipsHref(query: Partial<MembershipsQuery>): string {
     const value = query[key];
     if (value) params.set(key, value);
   }
-  if (query.minPaid !== undefined) params.set("minPaid", String(query.minPaid));
-  if (query.maxPaid !== undefined) params.set("maxPaid", String(query.maxPaid));
+  if (query.minPrice !== undefined)
+    params.set("minPrice", String(query.minPrice));
+  if (query.maxPrice !== undefined)
+    params.set("maxPrice", String(query.maxPrice));
   if (query.sort) {
     params.set("sort", query.sort);
     params.set("dir", query.dir ?? "asc");

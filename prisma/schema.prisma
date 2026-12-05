@@ -40,17 +40,19 @@ model Plan {
 }
 
 model Membership {
-  id             String   @id @default(cuid())
-  memberId       String
-  planId         String
+  id         String    @id @default(cuid())
+  memberId   String
+  planId     String
   // Solo fecha (sin hora). Ambas inclusive: un plan de 30 días que empieza
   // el 1 de enero termina el 30 de enero.
-  startDate      DateTime @db.Date
-  endDate        DateTime @db.Date
-  // Lo que pagó el miembro, en centavos. Es una "foto" del precio al
-  // comprar: no cambia si luego cambia el precio del plan, y admite descuentos.
-  pricePaidCents Int
-  createdAt      DateTime @default(now())
+  startDate  DateTime  @db.Date
+  endDate    DateTime  @db.Date
+  // Precio acordado, en centavos. Es una "foto" del precio al vender: no
+  // cambia si luego cambia el del plan, y admite descuentos. Lo cobrado está
+  // en Payment; saldo = priceCents - pagos no anulados.
+  priceCents Int
+  createdAt  DateTime  @default(now())
+  payments   Payment[]
 
   // Restrict: no se puede borrar un miembro o plan con membresías (se preserva el historial).
   member Member @relation(fields: [memberId], references: [id], onDelete: Restrict)
@@ -65,21 +67,24 @@ model Membership {
 // Better Auth. Ver docs/adr/0003-autenticacion-better-auth.md.
 
 model User {
-  id            String    @id
-  name          String
-  email         String    @unique
-  emailVerified Boolean   @default(false)
-  image         String?
+  id               String    @id
+  name             String
+  email            String    @unique
+  emailVerified    Boolean   @default(false)
+  image            String?
   // Rol del usuario: "owner" (dueño, puede todo) o "staff" (recepción).
-  role          String?   @default("staff")
+  role             String?   @default("staff")
   // Usuario desactivado por el dueño: no puede iniciar sesión.
-  banned        Boolean?  @default(false)
-  banReason     String?
-  banExpires    DateTime?
-  createdAt     DateTime  @default(now())
-  updatedAt     DateTime  @default(now()) @updatedAt
-  sessions      Session[]
-  accounts      Account[]
+  banned           Boolean?  @default(false)
+  banReason        String?
+  banExpires       DateTime?
+  createdAt        DateTime  @default(now())
+  updatedAt        DateTime  @default(now()) @updatedAt
+  sessions         Session[]
+  accounts         Account[]
+  // Pagos que registró o anuló (para los recibos y el historial).
+  paymentsRecorded Payment[] @relation("PaymentRecordedBy")
+  paymentsVoided   Payment[] @relation("PaymentVoidedBy")
 }
 
 // Sesión iniciada: la cookie del navegador guarda el token. Al cerrar sesión
@@ -138,4 +143,40 @@ model RateLimit {
   key         String @unique
   count       Int
   lastRequest BigInt
+}
+
+// ── Pagos ───────────────────────────────────────────────────────────────────
+// Ver docs/adr/0005-pagos-saldos-asistencia.md.
+
+enum PaymentMethod {
+  CASH
+  CARD
+  TRANSFER
+  OTHER
+}
+
+// Un cobro sobre una membresía. Una membresía puede pagarse en cuotas. Los
+// pagos no se borran: el dueño los anula (voidedAt) y el recibo queda "VOID".
+model Payment {
+  id            String        @id @default(cuid())
+  // Número de recibo correlativo de la instalación (#1, #2...).
+  receiptNumber Int           @unique @default(autoincrement())
+  membershipId  String
+  amountCents   Int
+  method        PaymentMethod
+  paidAt        DateTime      @default(now())
+  note          String?
+  // Nulo en los pagos migrados desde antes de existir esta tabla.
+  recordedById  String?
+  voidedAt      DateTime?
+  voidReason    String?
+  voidedById    String?
+  createdAt     DateTime      @default(now())
+
+  membership Membership @relation(fields: [membershipId], references: [id], onDelete: Restrict)
+  recordedBy User?      @relation("PaymentRecordedBy", fields: [recordedById], references: [id], onDelete: SetNull)
+  voidedBy   User?      @relation("PaymentVoidedBy", fields: [voidedById], references: [id], onDelete: SetNull)
+
+  @@index([membershipId])
+  @@index([paidAt])
 }

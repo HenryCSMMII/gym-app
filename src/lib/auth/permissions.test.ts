@@ -7,6 +7,10 @@ describe("can", () => {
     "members:write",
     "members:delete",
     "memberships:assign",
+    "payments:record",
+    "payments:void",
+    "checkins:record",
+    "reports:view",
     "plans:manage",
     "users:manage",
   ];
@@ -17,13 +21,17 @@ describe("can", () => {
     }
   });
 
-  it("recepción opera miembros y membresías", () => {
+  it("recepción opera miembros, membresías, cobros, asistencia y reportes", () => {
     expect(can("staff", "members:write")).toBe(true);
     expect(can("staff", "memberships:assign")).toBe(true);
+    expect(can("staff", "payments:record")).toBe(true);
+    expect(can("staff", "checkins:record")).toBe(true);
+    expect(can("staff", "reports:view")).toBe(true);
   });
 
-  it("recepción no borra, no gestiona planes ni usuarios", () => {
+  it("recepción no borra, no anula pagos, no gestiona planes ni usuarios", () => {
     expect(can("staff", "members:delete")).toBe(false);
+    expect(can("staff", "payments:void")).toBe(false);
     expect(can("staff", "plans:manage")).toBe(false);
     expect(can("staff", "users:manage")).toBe(false);
   });

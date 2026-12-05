@@ -15,7 +15,7 @@ import {
 } from "@/lib/action-state";
 import { authorize } from "@/lib/auth/session";
 import { fromIsoDate } from "@/lib/dates";
-import { formatDate } from "@/lib/format";
+import { formatCents, formatDate } from "@/lib/format";
 
 import {
   memberIdSchema,
@@ -34,6 +34,7 @@ const errorMessages: Record<MembershipError, string> = {
   PLAN_INACTIVE: "This plan is inactive. Choose another plan.",
   OVERLAPS:
     "These dates overlap another membership of this member. Choose a later start date.",
+  OVERPAYMENT: "Can't be more than the price.",
 };
 
 /** Errores que se muestran junto a un campo concreto del formulario. */
@@ -41,6 +42,7 @@ const errorField: Partial<Record<MembershipError, MembershipFormField>> = {
   PLAN_NOT_FOUND: "planId",
   PLAN_INACTIVE: "planId",
   OVERLAPS: "startDate",
+  OVERPAYMENT: "amountPaid",
 };
 
 export async function assignMembershipAction(
@@ -66,7 +68,11 @@ export async function assignMembershipAction(
     };
   }
 
-  const result = await service.assignMembership(id.data, parsed.data);
+  const result = await service.assignMembership(
+    id.data,
+    parsed.data,
+    auth.user.id,
+  );
   if (!result.ok) {
     const field = errorField[result.error];
     return field
@@ -80,9 +86,15 @@ export async function assignMembershipAction(
 
   // La ficha y la lista de miembros, y el conteo de membresías en /plans.
   revalidatePath("/members", "layout");
+  revalidatePath("/memberships");
   revalidatePath("/plans");
+  const { planName, endDate, balanceCents } = result.data;
+  const until = formatDate(fromIsoDate(endDate));
   return {
     status: "success",
-    message: `${result.data.planName} assigned until ${formatDate(fromIsoDate(result.data.endDate))}.`,
+    message:
+      balanceCents > 0
+        ? `${planName} assigned until ${until}. Balance due: ${formatCents(balanceCents)}.`
+        : `${planName} assigned until ${until}.`,
   };
 }

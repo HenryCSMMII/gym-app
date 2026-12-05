@@ -42,7 +42,7 @@ test.beforeAll(async () => {
       planId,
       startDate: addDays(today, start),
       endDate: addDays(today, end),
-      pricePaidCents: paid,
+      priceCents: paid,
     });
   }
 });
@@ -140,31 +140,31 @@ test.describe("Memberships list", () => {
 
   test("ordena por columna, ascendente y descendente", async ({ page }) => {
     await page.goto("/memberships");
-    const paidColumn = () =>
+    const priceColumn = () =>
       page
         .locator("tbody tr")
         .evaluateAll((rows) =>
           rows.map((row) => row.querySelectorAll("td")[4]?.textContent),
         );
 
-    await sortLink(page, "Paid").click();
-    await expect(page).toHaveURL("/memberships?sort=paid&dir=asc");
+    await sortLink(page, "Price").click();
+    await expect(page).toHaveURL("/memberships?sort=price&dir=asc");
     await expect(
-      page.getByRole("columnheader", { name: /^Paid/ }),
+      page.getByRole("columnheader", { name: /^Price/ }),
     ).toHaveAttribute("aria-sort", "ascending");
-    expect(await paidColumn()).toEqual([
+    expect(await priceColumn()).toEqual([
       "$25.00",
       "$30.00",
       "$35.00",
       "$300.00",
     ]);
 
-    await sortLink(page, "Paid").click();
-    await expect(page).toHaveURL("/memberships?sort=paid&dir=desc");
+    await sortLink(page, "Price").click();
+    await expect(page).toHaveURL("/memberships?sort=price&dir=desc");
     await expect(
-      page.getByRole("columnheader", { name: /^Paid/ }),
+      page.getByRole("columnheader", { name: /^Price/ }),
     ).toHaveAttribute("aria-sort", "descending");
-    expect(await paidColumn()).toEqual([
+    expect(await priceColumn()).toEqual([
       "$300.00",
       "$35.00",
       "$30.00",
@@ -208,11 +208,11 @@ test.describe("Memberships list", () => {
       await expect(rowFor(page, "Ethan Ending")).toBeVisible();
     });
 
-    await test.step("monto pagado, combinado con la fecha", async () => {
-      await page.getByRole("button", { name: /Filter by amount paid/ }).click();
+    await test.step("precio, combinado con la fecha", async () => {
+      await page.getByRole("button", { name: /Filter by price/ }).click();
       await page.getByLabel("Min ($)").fill("30");
       await page.getByRole("button", { name: "Apply" }).click();
-      await expect(page).toHaveURL(/minPaid=30/);
+      await expect(page).toHaveURL(/minPrice=30/);
       await expect(page.locator("tbody tr")).toHaveCount(1);
       await expect(rowFor(page, "Alice Active")).toBeVisible();
       // Las pestañas cuentan con los filtros aplicados.

@@ -48,7 +48,7 @@ test.beforeAll(async () => {
   async function membership(
     memberId: string,
     start: number,
-    pricePaidCents: number,
+    priceCents: number,
     createdAt: Date,
   ) {
     await insertMembership({
@@ -56,7 +56,7 @@ test.beforeAll(async () => {
       planId,
       startDate: addDays(today, start),
       endDate: addDays(today, start + 29),
-      pricePaidCents,
+      priceCents,
       createdAt,
     });
   }

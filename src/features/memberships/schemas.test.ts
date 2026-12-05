@@ -11,7 +11,13 @@ import {
 import { membershipsHref } from "./search-params";
 
 const planId = "cmx9rl52r000bucuqvvpa1nau";
-const valid = { planId, startDate: "2026-12-04", pricePaid: "30" };
+const valid = {
+  planId,
+  startDate: "2026-12-04",
+  price: "30",
+  amountPaid: "30",
+  method: "CASH",
+};
 
 function fieldErrors(values: Record<string, string>) {
   const result = membershipFormSchema.safeParse(values);
@@ -19,18 +25,37 @@ function fieldErrors(values: Record<string, string>) {
 }
 
 describe("membershipFormSchema", () => {
-  it("convierte el monto pagado a centavos", () => {
-    expect(membershipFormSchema.parse(valid)).toEqual({
+  it("convierte precio y pago inicial a centavos", () => {
+    expect(
+      membershipFormSchema.parse({ ...valid, amountPaid: "12.50" }),
+    ).toEqual({
       planId,
       startDate: "2026-12-04",
-      pricePaidCents: 3000,
+      priceCents: 3000,
+      amountPaidCents: 1250,
+      method: "CASH",
     });
   });
 
-  it("acepta pagar 0 (p. ej. una cortesía)", () => {
+  it("acepta precio 0 (cortesía) y no pagar nada ahora", () => {
     expect(
-      membershipFormSchema.parse({ ...valid, pricePaid: "0" }).pricePaidCents,
-    ).toBe(0);
+      membershipFormSchema.parse({ ...valid, price: "0", amountPaid: "0" }),
+    ).toMatchObject({ priceCents: 0, amountPaidCents: 0 });
+    expect(
+      membershipFormSchema.parse({ ...valid, amountPaid: "0" }),
+    ).toMatchObject({ priceCents: 3000, amountPaidCents: 0 });
+  });
+
+  it("no permite pagar más que el precio", () => {
+    expect(fieldErrors({ ...valid, amountPaid: "30.01" }).amountPaid).toEqual([
+      "Can't be more than the price.",
+    ]);
+  });
+
+  it("exige un método de pago conocido", () => {
+    expect(fieldErrors({ ...valid, method: "BITCOIN" }).method).toEqual([
+      "Choose a payment method.",
+    ]);
   });
 
   it("exige elegir un plan", () => {
@@ -48,8 +73,11 @@ describe("membershipFormSchema", () => {
     },
   );
 
-  it.each(["-5", "abc", "10.999"])("rechaza el monto %j", (pricePaid) => {
-    expect(fieldErrors({ ...valid, pricePaid }).pricePaid).toBeDefined();
+  it.each(["-5", "abc", "10.999"])("rechaza el monto %j", (amount) => {
+    expect(fieldErrors({ ...valid, price: amount }).price).toBeDefined();
+    expect(
+      fieldErrors({ ...valid, amountPaid: amount }).amountPaid,
+    ).toBeDefined();
   });
 });
 
@@ -79,16 +107,16 @@ describe("membershipsQuerySchema y membershipsHref", () => {
   it("lee filtros y orden, incluido un plan repetido (?plan=a&plan=b)", () => {
     const query = parseMembershipsQuery(
       new URLSearchParams(
-        `plan=${planId}&plan=${planId}x&startFrom=2026-12-01&endTo=2026-02-30&minPaid=20&maxPaid=abc&sort=paid&dir=desc`,
+        `plan=${planId}&plan=${planId}x&startFrom=2026-12-01&endTo=2026-02-30&minPrice=20&maxPrice=abc&sort=price&dir=desc`,
       ),
     );
     expect(query).toMatchObject({
       plan: [planId, `${planId}x`],
       startFrom: "2026-12-01",
       endTo: undefined, // fecha inexistente: se ignora
-      minPaid: 20,
-      maxPaid: undefined, // no es un número: se ignora
-      sort: "paid",
+      minPrice: 20,
+      maxPrice: undefined, // no es un número: se ignora
+      sort: "price",
       dir: "desc",
     });
   });
@@ -106,13 +134,13 @@ describe("membershipsQuerySchema y membershipsHref", () => {
         q: "",
         plan: [planId],
         endFrom: "2026-12-01",
-        minPaid: 0,
+        minPrice: 0,
         sort: "end",
         dir: "asc",
         page: 1,
       }),
     ).toBe(
-      `/memberships?plan=${planId}&endFrom=2026-12-01&minPaid=0&sort=end&dir=asc`,
+      `/memberships?plan=${planId}&endFrom=2026-12-01&minPrice=0&sort=end&dir=asc`,
     );
   });
 });

@@ -1,13 +1,15 @@
 /**
  * CAPA: repository. Único acceso a la base de datos de la feature memberships.
  *
- * Lee también las tablas Member y Plan (solo los campos que necesita): las
- * features no importan código entre sí, pero un repository sí puede consultar
- * cualquier tabla. Ver docs/adr/0002-feature-memberships.md.
+ * Lee también las tablas Member, Plan y Payment (solo los campos que
+ * necesita): las features no importan código entre sí, pero un repository sí
+ * puede consultar cualquier tabla. Ver docs/adr/0002-feature-memberships.md.
+ * Escribe el pago inicial al asignar (es parte de ese caso de uso, ADR 0005).
  */
 import { type IsoDate, fromIsoDate, toIsoDate } from "@/lib/dates";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
+import type { PaymentMethod } from "@/lib/payment-methods";
 
 /** Membresía con fechas como "YYYY-MM-DD". */
 export type MembershipRecord = {
@@ -16,8 +18,28 @@ export type MembershipRecord = {
   planName: string;
   startDate: IsoDate;
   endDate: IsoDate;
-  pricePaidCents: number;
+  /** Precio acordado. */
+  priceCents: number;
+  /** Suma de los pagos no anulados. */
+  paidCents: number;
+  /** priceCents - paidCents (0 = saldada). */
+  balanceCents: number;
 };
+
+/** Pagos que cuentan para el saldo (los anulados no). */
+const validPayments = {
+  where: { voidedAt: null },
+  select: { amountCents: true },
+} as const;
+
+/** Precio, pagado y saldo a partir de los pagos válidos de una membresía. */
+function withBalance<T extends { priceCents: number }>(
+  row: T & { payments: { amountCents: number }[] },
+): Omit<T, "payments"> & { paidCents: number; balanceCents: number } {
+  const { payments, ...rest } = row;
+  const paidCents = payments.reduce((sum, p) => sum + p.amountCents, 0);
+  return { ...rest, paidCents, balanceCents: row.priceCents - paidCents };
+}
 
 /** Plan tal como lo necesita esta feature (para elegir y calcular fechas). */
 export type PlanOption = {
@@ -47,13 +69,14 @@ export async function findMembershipsByMemberId(
       planId: true,
       startDate: true,
       endDate: true,
-      pricePaidCents: true,
+      priceCents: true,
       plan: { select: { name: true } },
+      payments: validPayments,
     },
     orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
   });
   return rows.map(({ plan, startDate, endDate, ...row }) => ({
-    ...row,
+    ...withBalance(row),
     planName: plan.name,
     startDate: toIsoDate(startDate),
     endDate: toIsoDate(endDate),
@@ -115,18 +138,31 @@ export async function hasOverlappingMembership(
   return overlapping !== null;
 }
 
-export async function insertMembership(data: {
+/**
+ * Crea la membresía y, si hay, su pago inicial, en una sola operación
+ * (escritura anidada de Prisma: o se guardan ambos o ninguno).
+ */
+export async function insertMembership({
+  initialPayment,
+  ...data
+}: {
   memberId: string;
   planId: string;
   startDate: IsoDate;
   endDate: IsoDate;
-  pricePaidCents: number;
+  priceCents: number;
+  initialPayment?: {
+    amountCents: number;
+    method: PaymentMethod;
+    recordedById: string;
+  };
 }): Promise<void> {
   await db.membership.create({
     data: {
       ...data,
       startDate: fromIsoDate(data.startDate),
       endDate: fromIsoDate(data.endDate),
+      ...(initialPayment ? { payments: { create: initialPayment } } : {}),
     },
   });
 }
@@ -139,8 +175,9 @@ export type MembershipListRow = MembershipRecord & {
   memberName: string;
 };
 
-export type MembershipListView = "all" | "active" | "upcoming" | "expired";
-export type MembershipListSort = "member" | "plan" | "start" | "end" | "paid";
+export type MembershipListView =
+  "all" | "active" | "upcoming" | "expired" | "balance";
+export type MembershipListSort = "member" | "plan" | "start" | "end" | "price";
 
 /** Filtros de la lista (todos opcionales y combinables). */
 export type MembershipListFilters = {
@@ -151,17 +188,35 @@ export type MembershipListFilters = {
   startTo?: IsoDate;
   endFrom?: IsoDate;
   endTo?: IsoDate;
-  minPaidCents?: number;
-  maxPaidCents?: number;
+  minPriceCents?: number;
+  maxPriceCents?: number;
 };
 
-/** Condición de fechas de cada vista, relativa a "hoy". */
-function viewWhere(
+/**
+ * Ids de las membresías con saldo pendiente (precio > pagos no anulados).
+ * Prisma no filtra por la suma de una relación: se calcula en SQL.
+ */
+async function findIdsWithBalance(): Promise<string[]> {
+  const rows = await db.$queryRaw<{ id: string }[]>`
+    SELECT m."id"
+    FROM "Membership" m
+    LEFT JOIN "Payment" p
+      ON p."membershipId" = m."id" AND p."voidedAt" IS NULL
+    GROUP BY m."id", m."priceCents"
+    HAVING m."priceCents" > COALESCE(SUM(p."amountCents"), 0)
+  `;
+  return rows.map((row) => row.id);
+}
+
+/** Condición de cada vista, relativa a "hoy". */
+async function viewWhere(
   view: MembershipListView,
   today: IsoDate,
-): Prisma.MembershipWhereInput {
+): Promise<Prisma.MembershipWhereInput> {
   const day = fromIsoDate(today);
   switch (view) {
+    case "balance":
+      return { id: { in: await findIdsWithBalance() } };
     case "active": // incluye las que vencen pronto
       return { startDate: { lte: day }, endDate: { gte: day } };
     case "upcoming":
@@ -202,16 +257,16 @@ function filtersWhere(
   const end = dateRange(filters.endFrom, filters.endTo);
   if (end) where.push({ endDate: end });
   if (
-    filters.minPaidCents !== undefined ||
-    filters.maxPaidCents !== undefined
+    filters.minPriceCents !== undefined ||
+    filters.maxPriceCents !== undefined
   ) {
     where.push({
-      pricePaidCents: {
-        ...(filters.minPaidCents !== undefined
-          ? { gte: filters.minPaidCents }
+      priceCents: {
+        ...(filters.minPriceCents !== undefined
+          ? { gte: filters.minPriceCents }
           : {}),
-        ...(filters.maxPaidCents !== undefined
-          ? { lte: filters.maxPaidCents }
+        ...(filters.maxPriceCents !== undefined
+          ? { lte: filters.maxPriceCents }
           : {}),
       },
     });
@@ -230,6 +285,8 @@ const viewOrder: Record<
   upcoming: [{ startDate: "asc" }],
   // Las que vencieron más recientemente, primero.
   expired: [{ endDate: "desc" }],
+  // Las más antiguas primero (las deudas más viejas).
+  balance: [{ startDate: "asc" }],
   all: [{ startDate: "desc" }],
 };
 
@@ -246,8 +303,8 @@ function sortOrder(
       return [{ startDate: dir }];
     case "end":
       return [{ endDate: dir }];
-    case "paid":
-      return [{ pricePaidCents: dir }, { startDate: "desc" }];
+    case "price":
+      return [{ priceCents: dir }, { startDate: "desc" }];
   }
 }
 
@@ -266,7 +323,9 @@ export async function findMembershipsPage({
   skip: number;
   take: number;
 }): Promise<{ rows: MembershipListRow[]; total: number }> {
-  const where = { AND: [viewWhere(view, today), ...filtersWhere(filters)] };
+  const where = {
+    AND: [await viewWhere(view, today), ...filtersWhere(filters)],
+  };
   const orderBy = [
     ...(sort ? sortOrder(sort.field, sort.dir) : viewOrder[view]),
     { id: "asc" as const }, // desempate estable para paginar
@@ -281,9 +340,10 @@ export async function findMembershipsPage({
         memberId: true,
         startDate: true,
         endDate: true,
-        pricePaidCents: true,
+        priceCents: true,
         plan: { select: { name: true } },
         member: { select: { firstName: true, lastName: true } },
+        payments: validPayments,
       },
       orderBy,
       skip,
@@ -294,7 +354,7 @@ export async function findMembershipsPage({
 
   return {
     rows: rows.map(({ plan, member, startDate, endDate, ...row }) => ({
-      ...row,
+      ...withBalance(row),
       planName: plan.name,
       memberName: `${member.firstName} ${member.lastName}`,
       startDate: toIsoDate(startDate),
@@ -309,11 +369,13 @@ export async function countMembershipsByView(
   filters: MembershipListFilters,
   today: IsoDate,
 ): Promise<Record<MembershipListView, number>> {
-  const views = ["all", "active", "upcoming", "expired"] as const;
+  const views = ["all", "active", "upcoming", "expired", "balance"] as const;
   const counts = await Promise.all(
-    views.map((view) =>
+    views.map(async (view) =>
       db.membership.count({
-        where: { AND: [viewWhere(view, today), ...filtersWhere(filters)] },
+        where: {
+          AND: [await viewWhere(view, today), ...filtersWhere(filters)],
+        },
       }),
     ),
   );
@@ -350,16 +412,16 @@ export function countActiveMembers(): Promise<number> {
   return db.member.count({ where: { status: "ACTIVE" } });
 }
 
-/** Suma de lo pagado en membresías registradas (vendidas) en [from, to). */
-export async function sumPricePaidSoldBetween(
+/** Suma de lo cobrado (pagos no anulados) con fecha de pago en [from, to). */
+export async function sumPaymentsReceivedBetween(
   from: Date,
   to: Date,
 ): Promise<number> {
-  const result = await db.membership.aggregate({
-    where: { createdAt: { gte: from, lt: to } },
-    _sum: { pricePaidCents: true },
+  const result = await db.payment.aggregate({
+    where: { paidAt: { gte: from, lt: to }, voidedAt: null },
+    _sum: { amountCents: true },
   });
-  return result._sum.pricePaidCents ?? 0;
+  return result._sum.amountCents ?? 0;
 }
 
 /** Membresía a renovar, con los datos para contactar al miembro. */

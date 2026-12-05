@@ -62,16 +62,20 @@ test.describe("Memberships", () => {
       const dialog = page.getByRole("dialog");
 
       // Solo los planes activos se pueden elegir.
-      await expect(dialog.getByRole("option")).toHaveText([
+      await expect(dialog.getByLabel("Plan").getByRole("option")).toHaveText([
         "Monthly · $35.00 · 30 days",
       ]);
       await expect(dialog.getByLabel("Start date")).toHaveValue(today);
-      await expect(dialog.getByLabel("Amount paid (USD)")).toHaveValue("35.00");
+      await expect(dialog.getByLabel("Price (USD)")).toHaveValue("35.00");
+      await expect(dialog.getByLabel("Paid now (USD)")).toHaveValue("35.00");
       await expect(
         dialog.getByText(`Ends on ${display(firstEnd)} (inclusive).`),
       ).toBeVisible();
 
-      await dialog.getByLabel("Amount paid (USD)").fill("30");
+      // El pago acompaña al precio mientras no se edite a mano.
+      await dialog.getByLabel("Price (USD)").fill("30");
+      await expect(dialog.getByLabel("Paid now (USD)")).toHaveValue("30");
+      await expect(dialog.getByText("Paid in full.")).toBeVisible();
       await dialog.getByRole("button", { name: "Assign plan" }).click();
 
       await expect(

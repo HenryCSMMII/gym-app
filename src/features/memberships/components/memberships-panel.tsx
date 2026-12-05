@@ -50,8 +50,14 @@ export async function MembershipsPanel({
   const result = await getMembershipsOverview(id.data, today);
   if (!result.ok) return null;
 
-  const { memberName, memberIsActive, memberships, totalPaidCents, plans } =
-    result.data;
+  const {
+    memberName,
+    memberIsActive,
+    memberships,
+    totalPaidCents,
+    totalBalanceCents,
+    plans,
+  } = result.data;
   const disabledReason = memberIsActive
     ? undefined
     : "Reactivate this member to assign a plan.";
@@ -61,7 +67,7 @@ export async function MembershipsPanel({
   return (
     <Card>
       <CardHeader>
-        <CardTitle>Memberships &amp; payments</CardTitle>
+        <CardTitle>Memberships</CardTitle>
         <CardDescription>
           {memberships.length === 0
             ? "This member has no memberships yet."
@@ -86,7 +92,8 @@ export async function MembershipsPanel({
               <TableRow>
                 <TableHead>Plan</TableHead>
                 <TableHead>Period</TableHead>
-                <TableHead className="text-right">Paid</TableHead>
+                <TableHead className="text-right">Price</TableHead>
+                <TableHead className="text-right">Balance</TableHead>
                 <TableHead>Status</TableHead>
                 <TableHead className="w-24">
                   <span className="sr-only">Actions</span>
@@ -104,7 +111,16 @@ export async function MembershipsPanel({
                     {formatDate(fromIsoDate(membership.endDate))}
                   </TableCell>
                   <TableCell className="text-right tabular-nums">
-                    {formatCents(membership.pricePaidCents)}
+                    {formatCents(membership.priceCents)}
+                  </TableCell>
+                  <TableCell className="text-right tabular-nums">
+                    {membership.balanceCents > 0 ? (
+                      <span className="font-medium text-destructive">
+                        {formatCents(membership.balanceCents)}
+                      </span>
+                    ) : (
+                      <span className="text-muted-foreground">Paid</span>
+                    )}
                   </TableCell>
                   <TableCell>
                     <MembershipStatusBadge
@@ -132,6 +148,13 @@ export async function MembershipsPanel({
                 <TableCell colSpan={2}>Total paid</TableCell>
                 <TableCell className="text-right tabular-nums">
                   {formatCents(totalPaidCents)}
+                </TableCell>
+                <TableCell className="text-right tabular-nums">
+                  {totalBalanceCents > 0 && (
+                    <span className="text-destructive">
+                      {formatCents(totalBalanceCents)} due
+                    </span>
+                  )}
                 </TableCell>
                 <TableCell colSpan={2} />
               </TableRow>

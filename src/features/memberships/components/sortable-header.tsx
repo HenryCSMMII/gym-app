@@ -2,7 +2,7 @@
  * Encabezado de columna ordenable: un clic ordena ascendente, otro
  * descendente. El orden vive en la URL (?sort=&dir=). Server Component.
  *
- * Accesibilidad: el enlace se llama como la columna ("Paid") y el estado del
+ * Accesibilidad: el enlace se llama como la columna ("Price") y el estado del
  * orden lo anuncia aria-sort en el <th>; no se usa aria-label en el enlace
  * porque reemplazaría el nombre de la columna para lectores de pantalla.
  */

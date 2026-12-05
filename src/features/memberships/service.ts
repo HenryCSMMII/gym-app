@@ -4,8 +4,11 @@
  * - Solo se asignan planes ACTIVOS a miembros ACTIVOS.
  * - Las membresías de un miembro no se solapan. Renovar = empezar el día
  *   siguiente a que termine la última.
- * - El precio pagado se guarda en la membresía (por defecto, el del plan; se
- *   puede ajustar para descuentos) y no cambia si luego cambia el plan.
+ * - El precio acordado se guarda en la membresía (por defecto, el del plan;
+ *   se puede ajustar para descuentos) y no cambia si luego cambia el plan.
+ * - Al asignar se puede cobrar todo, una parte o nada: lo que falte queda
+ *   como saldo (se cobra después desde la feature payments). Nunca más que
+ *   el precio.
  * - Fechas inclusive y estados (UPCOMING / ACTIVE / EXPIRING / EXPIRED): ver
  *   rules.ts (funciones puras, también usadas en el navegador).
  *
@@ -56,13 +59,15 @@ export type MembershipError =
   | "MEMBER_INACTIVE"
   | "PLAN_NOT_FOUND"
   | "PLAN_INACTIVE"
-  | "OVERLAPS";
+  | "OVERLAPS"
+  | "OVERPAYMENT";
 
 export type MembershipsOverview = {
   memberName: string;
   memberIsActive: boolean;
   memberships: MembershipWithStatus[];
   totalPaidCents: number;
+  totalBalanceCents: number;
   /** Planes que se pueden asignar ahora. */
   plans: PlanOption[];
   suggestedStartDate: IsoDate;
@@ -87,16 +92,29 @@ export async function getMembershipsOverview(
       ...record,
       ...membershipStatus(record, today),
     })),
-    totalPaidCents: records.reduce((sum, r) => sum + r.pricePaidCents, 0),
+    totalPaidCents: records.reduce((sum, r) => sum + r.paidCents, 0),
+    totalBalanceCents: records.reduce((sum, r) => sum + r.balanceCents, 0),
     plans,
     suggestedStartDate: suggestedStartDate(records, today),
   });
 }
 
+/**
+ * Asigna un plan y registra el pago inicial (si `amountPaidCents` > 0).
+ * `recordedById`: el usuario que cobra (para el recibo).
+ */
 export async function assignMembership(
   memberId: string,
   input: MembershipInput,
-): Promise<Result<{ planName: string; endDate: IsoDate }, MembershipError>> {
+  recordedById: string,
+): Promise<
+  Result<
+    { planName: string; endDate: IsoDate; balanceCents: number },
+    MembershipError
+  >
+> {
+  if (input.amountPaidCents > input.priceCents) return err("OVERPAYMENT");
+
   const [member, plan] = await Promise.all([
     repository.findMemberSummary(memberId),
     repository.findPlanOption(input.planId),
@@ -122,9 +140,21 @@ export async function assignMembership(
     planId: plan.id,
     startDate: input.startDate,
     endDate,
-    pricePaidCents: input.pricePaidCents,
+    priceCents: input.priceCents,
+    initialPayment:
+      input.amountPaidCents > 0
+        ? {
+            amountCents: input.amountPaidCents,
+            method: input.method,
+            recordedById,
+          }
+        : undefined,
   });
-  return ok({ planName: plan.name, endDate });
+  return ok({
+    planName: plan.name,
+    endDate,
+    balanceCents: input.priceCents - input.amountPaidCents,
+  });
 }
 
 // ── Lista global (/memberships) ────────────────────────────────────────────
@@ -159,8 +189,8 @@ export async function listMemberships(
     startTo: query.startTo,
     endFrom: query.endFrom,
     endTo: query.endTo,
-    minPaidCents: toCents(query.minPaid),
-    maxPaidCents: toCents(query.maxPaid),
+    minPriceCents: toCents(query.minPrice),
+    maxPriceCents: toCents(query.maxPrice),
   };
   const [{ rows, total }, counts, planOptions] = await Promise.all([
     repository.findMembershipsPage({
@@ -198,8 +228,8 @@ export type MembershipStats = {
 };
 
 /**
- * Ingresos = suma de lo pagado en membresías REGISTRADAS en el mes (fecha de
- * venta), con los límites del mes en la zona horaria del gimnasio.
+ * Ingresos = lo COBRADO en el mes: pagos no anulados por su fecha de pago,
+ * con los límites del mes en la zona horaria del gimnasio.
  */
 export async function getMembershipStats(
   today: IsoDate,
@@ -218,8 +248,8 @@ export async function getMembershipStats(
         today,
         addDays(today, EXPIRING_SOON_DAYS),
       ),
-      repository.sumPricePaidSoldBetween(at(thisMonth), at(nextMonth)),
-      repository.sumPricePaidSoldBetween(at(lastMonth), at(thisMonth)),
+      repository.sumPaymentsReceivedBetween(at(thisMonth), at(nextMonth)),
+      repository.sumPaymentsReceivedBetween(at(lastMonth), at(thisMonth)),
     ]);
 
   return {
