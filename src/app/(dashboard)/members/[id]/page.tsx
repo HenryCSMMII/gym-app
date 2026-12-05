@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { Suspense } from "react";
 
+import { MemberHistoryPanel } from "@/features/audit/components/member-history-panel";
 import {
   BackToMembersLink,
   MemberDetail,
@@ -24,7 +25,8 @@ export const metadata: Metadata = {
 };
 
 // La página compone varias features: la ficha (members), las membresías
-// (memberships), los cobros (payments) y las visitas (checkins). Las features no se importan entre sí.
+// (memberships), los cobros (payments), las visitas (checkins) y el historial
+// de cambios (audit, solo el dueño). Las features no se importan entre sí.
 export default function MemberPage({ params }: PageProps<"/members/[id]">) {
   return (
     <div className="space-y-4">
@@ -40,6 +42,9 @@ export default function MemberPage({ params }: PageProps<"/members/[id]">) {
             </Suspense>
             <Suspense fallback={<MemberVisitsPanelSkeleton />}>
               <MemberVisitsPanel params={params} />
+            </Suspense>
+            <Suspense fallback={null}>
+              <MemberHistoryPanel params={params} />
             </Suspense>
           </div>
         </MemberDetail>

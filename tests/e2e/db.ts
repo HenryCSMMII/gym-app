@@ -23,7 +23,7 @@ async function withDb<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Borra los usuarios (y en cascada sus sesiones y credenciales). */
+/** Borra los usuarios (y en cascada sus sesiones, credenciales y auditoría). */
 export function resetUsers(): Promise<void> {
   return withDb(async (client) => {
     await client.query('TRUNCATE TABLE "User" CASCADE');
@@ -31,13 +31,14 @@ export function resetUsers(): Promise<void> {
 }
 
 /**
- * Vacía las tablas del gimnasio. Los usuarios se conservan: los crea una sola
+ * Vacía las tablas del gimnasio (y la auditoría: TRUNCATE no dispara el
+ * trigger que impide borrar sus filas). Los usuarios se conservan: los crea una sola
  * vez el global setup y los tests reutilizan su sesión.
  */
 export function resetDatabase(): Promise<void> {
   return withDb(async (client) => {
     await client.query(
-      'TRUNCATE TABLE "CheckIn", "Payment", "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
+      'TRUNCATE TABLE "AuditLog", "CheckIn", "Payment", "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
     );
   });
 }

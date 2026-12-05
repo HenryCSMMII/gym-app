@@ -72,6 +72,7 @@ describe("assignMembership", () => {
       endDate: "2027-01-02",
       priceCents: 3000,
       payment: { amountCents: 3000, method: "CARD", recordedById: ACTOR },
+      actorId: ACTOR,
     });
   });
 

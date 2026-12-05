@@ -12,6 +12,7 @@ describe("can", () => {
     "reports:view",
     "plans:manage",
     "users:manage",
+    "audit:view",
   ];
 
   it("el dueño puede todo", () => {
@@ -27,11 +28,12 @@ describe("can", () => {
     expect(can("staff", "reports:view")).toBe(true);
   });
 
-  it("recepción no borra, no cancela membresías, no gestiona planes ni usuarios", () => {
+  it("recepción no borra, no cancela membresías, no gestiona planes ni usuarios ni ve la auditoría", () => {
     expect(can("staff", "members:delete")).toBe(false);
     expect(can("staff", "memberships:cancel")).toBe(false);
     expect(can("staff", "plans:manage")).toBe(false);
     expect(can("staff", "users:manage")).toBe(false);
+    expect(can("staff", "audit:view")).toBe(false);
   });
 });
 

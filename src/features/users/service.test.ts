@@ -53,14 +53,14 @@ describe("createUser", () => {
     repo.findUserByEmail.mockResolvedValue(null);
     repo.insertUser.mockResolvedValue(user());
 
-    expect(await createUser(input)).toEqual({ ok: true, data: user() });
-    expect(repo.insertUser).toHaveBeenCalledWith(input);
+    expect(await createUser(ACTOR, input)).toEqual({ ok: true, data: user() });
+    expect(repo.insertUser).toHaveBeenCalledWith(input, ACTOR);
   });
 
   it("rechaza un email repetido", async () => {
     repo.findUserByEmail.mockResolvedValue(user());
 
-    expect(await createUser(input)).toEqual({
+    expect(await createUser(ACTOR, input)).toEqual({
       ok: false,
       error: "EMAIL_TAKEN",
     });
@@ -76,7 +76,7 @@ describe("setUserRole", () => {
     const result = await setUserRole(ACTOR, "user_1", "owner");
 
     expect(result).toEqual({ ok: true, data: user({ role: "owner" }) });
-    expect(repo.updateUserRole).toHaveBeenCalledWith("user_1", "owner");
+    expect(repo.updateUserRole).toHaveBeenCalledWith("user_1", "owner", ACTOR);
   });
 
   it("nadie se cambia el rol a sí mismo", async () => {
@@ -126,7 +126,7 @@ describe("setUserActive", () => {
       ok: true,
       data: user({ isActive: false }),
     });
-    expect(repo.updateUserActive).toHaveBeenCalledWith("user_1", false);
+    expect(repo.updateUserActive).toHaveBeenCalledWith("user_1", false, ACTOR);
   });
 
   it("nadie se desactiva a sí mismo", async () => {
@@ -170,6 +170,7 @@ describe("resetUserPassword", () => {
     expect(repo.updateUserPassword).toHaveBeenCalledWith(
       "user_1",
       "new-long-password",
+      ACTOR,
     );
   });
 

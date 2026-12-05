@@ -3,6 +3,7 @@
  * Sin reglas de negocio: solo lee y escribe.
  */
 import type { Prisma } from "@/generated/prisma/client";
+import { auditLogData, diffChanges, hasChanges } from "@/lib/audit";
 import { db } from "@/lib/db";
 
 import type { MemberInput } from "./schemas";
@@ -99,34 +100,124 @@ export async function findMemberByEmail(
   return row ? toMember(row) : null;
 }
 
-export async function insertMember(data: MemberInput): Promise<Member> {
-  return toMember(await db.member.create({ data, select: memberSelect }));
+// ── Escrituras: cada una registra su auditoría en la misma transacción ─────
+
+/** Campos del miembro que se registran en la auditoría. */
+const auditedSelect = {
+  firstName: true,
+  lastName: true,
+  email: true,
+  phone: true,
+} satisfies Prisma.MemberSelect;
+
+const fullName = (m: { firstName: string; lastName: string }) =>
+  `${m.firstName} ${m.lastName}`;
+
+export async function insertMember(
+  data: MemberInput,
+  actorId: string | null,
+): Promise<Member> {
+  return db.$transaction(async (tx) => {
+    const row = await tx.member.create({ data, select: memberSelect });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "member.created",
+        entityId: row.id,
+        entityLabel: fullName(row),
+        memberId: row.id,
+        values: { ...data },
+      }),
+    });
+    return toMember(row);
+  });
 }
 
 export async function updateMemberById(
   id: string,
   data: MemberInput,
+  actorId: string | null,
 ): Promise<Member> {
-  return toMember(
-    await db.member.update({ where: { id }, data, select: memberSelect }),
-  );
+  return db.$transaction(async (tx) => {
+    const before = await tx.member.findUniqueOrThrow({
+      where: { id },
+      select: auditedSelect,
+    });
+    const row = await tx.member.update({
+      where: { id },
+      data,
+      select: memberSelect,
+    });
+    const changes = diffChanges(before, { ...data });
+    // Guardar sin cambios no deja registro.
+    if (hasChanges(changes)) {
+      await tx.auditLog.create({
+        data: auditLogData({
+          actorId,
+          action: "member.updated",
+          entityId: id,
+          entityLabel: fullName(row),
+          memberId: id,
+          changes,
+        }),
+      });
+    }
+    return toMember(row);
+  });
 }
 
 export async function updateMemberStatus(
   id: string,
   status: MemberStatus,
+  actorId: string | null,
 ): Promise<Member> {
-  return toMember(
-    await db.member.update({
+  return db.$transaction(async (tx) => {
+    const before = await tx.member.findUniqueOrThrow({
+      where: { id },
+      select: { status: true },
+    });
+    const row = await tx.member.update({
       where: { id },
       data: { status },
       select: memberSelect,
-    }),
-  );
+    });
+    if (before.status !== status) {
+      await tx.auditLog.create({
+        data: auditLogData({
+          actorId,
+          action:
+            status === "ACTIVE" ? "member.reactivated" : "member.deactivated",
+          entityId: id,
+          entityLabel: fullName(row),
+          memberId: id,
+        }),
+      });
+    }
+    return toMember(row);
+  });
 }
 
-export async function deleteMemberById(id: string): Promise<void> {
-  await db.member.delete({ where: { id } });
+/** Borra el miembro. La auditoría conserva sus datos (el registro sobrevive). */
+export async function deleteMemberById(
+  id: string,
+  actorId: string | null,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const row = await tx.member.delete({
+      where: { id },
+      select: auditedSelect,
+    });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "member.deleted",
+        entityId: id,
+        entityLabel: fullName(row),
+        memberId: id,
+        values: row,
+      }),
+    });
+  });
 }
 
 /** Miembros dados de alta en [from, to). */

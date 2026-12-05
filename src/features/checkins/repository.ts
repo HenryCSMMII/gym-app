@@ -6,6 +6,7 @@
  * mismo (startDate ≤ hoy ≤ endDate), sin importar la feature memberships.
  */
 import { fromIsoDate, type IsoDate, toIsoDate } from "@/lib/dates";
+import { auditLogData } from "@/lib/audit";
 import { db } from "@/lib/db";
 
 /**
@@ -121,13 +122,32 @@ export async function findMemberAtDesk(
   return row ? toMemberAtDesk(row) : null;
 }
 
+/** Registra la entrada, junto con su auditoría (transacción). */
 export async function insertCheckIn(
   memberId: string,
   recordedById: string,
 ): Promise<{ checkedInAt: Date }> {
-  return db.checkIn.create({
-    data: { memberId, recordedById },
-    select: { checkedInAt: true },
+  return db.$transaction(async (tx) => {
+    // Una consulta a la vez, sin relaciones anidadas en el select: Prisma
+    // las pediría en paralelo sobre la conexión de la transacción.
+    const checkIn = await tx.checkIn.create({
+      data: { memberId, recordedById },
+      select: { id: true, checkedInAt: true },
+    });
+    const member = await tx.member.findUniqueOrThrow({
+      where: { id: memberId },
+      select: { firstName: true, lastName: true },
+    });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId: recordedById,
+        action: "checkin.recorded",
+        entityId: checkIn.id,
+        entityLabel: `${member.firstName} ${member.lastName}`,
+        memberId,
+      }),
+    });
+    return { checkedInAt: checkIn.checkedInAt };
   });
 }
 

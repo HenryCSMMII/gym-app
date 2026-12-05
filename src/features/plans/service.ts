@@ -20,18 +20,24 @@ export function listPlans(): Promise<Plan[]> {
   return repository.findAllPlans();
 }
 
+/**
+ * Las funciones que modifican datos reciben `actorId`: quién hace el cambio
+ * (de la sesión). Queda en la auditoría.
+ */
 export async function createPlan(
   input: PlanInput,
+  actorId: string | null,
 ): Promise<Result<Plan, PlanError>> {
   if (await repository.findPlanByName(input.name)) {
     return err("NAME_TAKEN");
   }
-  return ok(await repository.insertPlan(input));
+  return ok(await repository.insertPlan(input, actorId));
 }
 
 export async function updatePlan(
   id: string,
   input: PlanInput,
+  actorId: string | null,
 ): Promise<Result<Plan, PlanError>> {
   if (!(await repository.findPlanById(id))) {
     return err("NOT_FOUND");
@@ -39,20 +45,24 @@ export async function updatePlan(
   if (await repository.findPlanByName(input.name, id)) {
     return err("NAME_TAKEN");
   }
-  return ok(await repository.updatePlanById(id, input));
+  return ok(await repository.updatePlanById(id, input, actorId));
 }
 
 export async function setPlanActive(
   id: string,
   isActive: boolean,
+  actorId: string | null,
 ): Promise<Result<Plan, PlanError>> {
   if (!(await repository.findPlanById(id))) {
     return err("NOT_FOUND");
   }
-  return ok(await repository.updatePlanActive(id, isActive));
+  return ok(await repository.updatePlanActive(id, isActive, actorId));
 }
 
-export async function deletePlan(id: string): Promise<Result<null, PlanError>> {
+export async function deletePlan(
+  id: string,
+  actorId: string | null,
+): Promise<Result<null, PlanError>> {
   const plan = await repository.findPlanById(id);
   if (!plan) {
     return err("NOT_FOUND");
@@ -60,6 +70,6 @@ export async function deletePlan(id: string): Promise<Result<null, PlanError>> {
   if (plan.membershipCount > 0) {
     return err("HAS_MEMBERSHIPS");
   }
-  await repository.deletePlanById(id);
+  await repository.deletePlanById(id, actorId);
   return ok(null);
 }

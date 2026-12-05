@@ -29,6 +29,7 @@ _Última actualización: 5 de diciembre de 2026._
 | Registrar entradas (check-in)                        |      ✅       |        ✅         |
 | Ver reportes y descargar datos                       |      ✅       |        ✅         |
 | Administrar usuarios                                 |      ✅       |        ❌         |
+| Ver la actividad (quién cambió qué)                  |      ✅       |        ❌         |
 
 Los botones que un rol no puede usar no se muestran, y el servidor rechaza la acción aunque alguien intente hacerla por otra vía.
 
@@ -39,6 +40,14 @@ Los botones que un rol no puede usar no se muestran, y el servidor rechaza la ac
 - Cambiar la contraseña de alguien que la olvidó. Esa persona queda desconectada en todos sus dispositivos.
 - Desactivar o reactivar cuentas. Quien queda desactivado sale de la app al instante y no puede volver a entrar. Las cuentas no se borran.
 - Para evitar quedarse fuera por error: el dueño no puede cambiar su propia cuenta desde esa página, y siempre debe quedar al menos un dueño activo.
+
+### Actividad (Activity), solo el dueño
+
+- Cada cambio de datos queda registrado: quién lo hizo, cuándo, sobre qué registro y qué cambió (valor anterior → nuevo). Incluye altas, ediciones, (des)activaciones y borrados de miembros y planes, membresías asignadas (con el precio del plan y el cobrado: los **descuentos** se ven aparte) y canceladas, entradas (check-in), y altas, cambios de rol, (des)activaciones y cambios de contraseña de usuarios (nunca la contraseña).
+- Página **Activity** con filtros por usuario, tipo de registro y rango de fechas.
+- En la ficha de cada miembro, su **historial de cambios** (datos y membresías).
+- Los registros no se pueden editar ni borrar, ni desde la app ni directamente en la base, y se guardan para siempre.
+- No se registran los inicios de sesión ni las descargas.
 
 ### Primera cuenta de una instalación
 
@@ -167,6 +176,7 @@ Los botones que un rol no puede usar no se muestran, y el servidor rechaza la ac
 - **Contraseñas** guardadas cifradas; nunca en texto legible.
 - **Cada acción se verifica en el servidor** (quién la pide y si su rol lo permite), no solo ocultando botones.
 - **Nada con historial se borra por error:** los miembros y usuarios se desactivan, las membresías se cancelan y los pagos se anulan.
+- **Registro de actividad inmutable:** cada cambio de datos guarda quién lo hizo y cuándo, en la misma operación que el cambio (ver "Actividad").
 - **Dinero** guardado en centavos, sin errores de redondeo. Moneda: USD.
 
 ---
@@ -185,5 +195,4 @@ Los botones que un rol no puede usar no se muestran, y el servidor rechaza la ac
 - "Olvidé mi contraseña" por email.
 - Avisos de vencimiento por email o WhatsApp.
 - Interfaz en español.
-- Historial de cambios (quién hizo qué y cuándo).
 - Pruebas automáticas en cada cambio (GitHub Actions) y avisos de errores en producción.

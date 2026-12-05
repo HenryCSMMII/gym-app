@@ -53,4 +53,19 @@ describe("SidebarNav", () => {
       .map((link) => link.textContent);
     expect(active).toEqual([expected]);
   });
+
+  it("los enlaces del dueño (Users, Activity) solo aparecen si se piden", () => {
+    mockPathname.value = "/";
+    const { unmount } = render(<SidebarNav />);
+    expect(screen.queryByRole("link", { name: "Users" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Activity" })).toBeNull();
+    unmount();
+
+    render(<SidebarNav showUsers showActivity />);
+    expect(screen.getByRole("link", { name: "Users" })).toBeDefined();
+    expect(screen.getByRole("link", { name: "Activity" })).toHaveProperty(
+      "pathname",
+      "/audit",
+    );
+  });
 });

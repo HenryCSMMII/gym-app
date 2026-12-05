@@ -50,8 +50,8 @@ async function savePlan(
   }
 
   const result = planId
-    ? await service.updatePlan(planId, parsed.data)
-    : await service.createPlan(parsed.data);
+    ? await service.updatePlan(planId, parsed.data, auth.user.id)
+    : await service.createPlan(parsed.data, auth.user.id);
 
   if (!result.ok) {
     return result.error === "NAME_TAKEN"
@@ -108,6 +108,7 @@ export async function setPlanActiveAction(
   const result = await service.setPlanActive(
     input.data.id,
     input.data.isActive,
+    auth.user.id,
   );
   if (!result.ok) {
     return { ok: false, message: errorMessages[result.error] };
@@ -129,7 +130,7 @@ export async function deletePlanAction(planId: string): Promise<ActionResult> {
     return { ok: false, message: "Invalid request." };
   }
 
-  const result = await service.deletePlan(id.data);
+  const result = await service.deletePlan(id.data, auth.user.id);
   if (!result.ok) {
     return { ok: false, message: errorMessages[result.error] };
   }

@@ -57,8 +57,8 @@ async function saveMember(
   }
 
   const result = memberId
-    ? await service.updateMember(memberId, parsed.data)
-    : await service.createMember(parsed.data);
+    ? await service.updateMember(memberId, parsed.data, auth.user.id)
+    : await service.createMember(parsed.data, auth.user.id);
 
   if (!result.ok) {
     return result.error === "EMAIL_TAKEN"
@@ -114,6 +114,7 @@ export async function setMemberStatusAction(
   const result = await service.setMemberStatus(
     input.data.id,
     input.data.status,
+    auth.user.id,
   );
   if (!result.ok) {
     return { ok: false, message: errorMessages[result.error] };
@@ -138,7 +139,7 @@ export async function deleteMemberAction(
     return { ok: false, message: "Invalid request." };
   }
 
-  const result = await service.deleteMember(id.data);
+  const result = await service.deleteMember(id.data, auth.user.id);
   if (!result.ok) {
     return { ok: false, message: errorMessages[result.error] };
   }

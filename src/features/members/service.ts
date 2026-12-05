@@ -60,18 +60,24 @@ export async function getMember(
   return member ? ok(member) : err("NOT_FOUND");
 }
 
+/**
+ * Las funciones que modifican datos reciben `actorId`: quién hace el cambio
+ * (de la sesión; `null` en scripts). Queda en la auditoría.
+ */
 export async function createMember(
   input: MemberInput,
+  actorId: string | null,
 ): Promise<Result<Member, MemberError>> {
   if (await repository.findMemberByEmail(input.email)) {
     return err("EMAIL_TAKEN");
   }
-  return ok(await repository.insertMember(input));
+  return ok(await repository.insertMember(input, actorId));
 }
 
 export async function updateMember(
   id: string,
   input: MemberInput,
+  actorId: string | null,
 ): Promise<Result<Member, MemberError>> {
   if (!(await repository.findMemberById(id))) {
     return err("NOT_FOUND");
@@ -79,21 +85,23 @@ export async function updateMember(
   if (await repository.findMemberByEmail(input.email, id)) {
     return err("EMAIL_TAKEN");
   }
-  return ok(await repository.updateMemberById(id, input));
+  return ok(await repository.updateMemberById(id, input, actorId));
 }
 
 export async function setMemberStatus(
   id: string,
   status: MemberStatus,
+  actorId: string | null,
 ): Promise<Result<Member, MemberError>> {
   if (!(await repository.findMemberById(id))) {
     return err("NOT_FOUND");
   }
-  return ok(await repository.updateMemberStatus(id, status));
+  return ok(await repository.updateMemberStatus(id, status, actorId));
 }
 
 export async function deleteMember(
   id: string,
+  actorId: string | null,
 ): Promise<Result<null, MemberError>> {
   const member = await repository.findMemberById(id);
   if (!member) {
@@ -102,7 +110,7 @@ export async function deleteMember(
   if (member.membershipCount > 0) {
     return err("HAS_MEMBERSHIPS");
   }
-  await repository.deleteMemberById(id);
+  await repository.deleteMemberById(id, actorId);
   return ok(null);
 }
 

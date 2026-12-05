@@ -64,7 +64,7 @@ export async function createUserAction(
     };
   }
 
-  const result = await service.createUser(parsed.data);
+  const result = await service.createUser(auth.user.id, parsed.data);
   if (!result.ok) {
     return result.error === "EMAIL_TAKEN"
       ? {

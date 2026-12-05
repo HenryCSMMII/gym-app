@@ -8,6 +8,7 @@
  * cambiarle la contraseña), se borran sus sesiones.
  */
 import type { Prisma } from "@/generated/prisma/client";
+import { auditLogData } from "@/lib/audit";
 import { auth } from "@/lib/auth/server";
 import { db } from "@/lib/db";
 import { type Role, toRole } from "@/lib/auth/permissions";
@@ -82,59 +83,116 @@ export function countActiveOwners(): Promise<number> {
   });
 }
 
-export async function insertUser(input: UserInput): Promise<User> {
+// ── Escrituras: cada una registra su auditoría ─────────────────────────────
+
+/**
+ * Crea el usuario con Better Auth y después registra la auditoría. Es la
+ * única escritura que no comparte transacción con su registro: Better Auth
+ * guarda el usuario por su cuenta (ver docs/adr/0007-auditoria.md).
+ */
+export async function insertUser(
+  input: UserInput,
+  actorId: string | null,
+): Promise<User> {
   // Sin cabeceras: llamada del propio servidor (el permiso ya lo comprobó la
   // action). Better Auth cifra la contraseña y crea la credencial.
   const { user } = await auth.api.createUser({ body: input });
+  await db.auditLog.create({
+    data: auditLogData({
+      actorId,
+      action: "user.created",
+      entityId: user.id,
+      entityLabel: input.name,
+      // Sin la contraseña.
+      values: { name: input.name, email: input.email, role: input.role },
+    }),
+  });
   return (await findUserById(user.id))!;
 }
 
-export async function updateUserRole(id: string, role: Role): Promise<User> {
-  const row = await db.user.update({
-    where: { id },
-    data: { role },
-    select: userSelect,
+export async function updateUserRole(
+  id: string,
+  role: Role,
+  actorId: string | null,
+): Promise<User> {
+  return db.$transaction(async (tx) => {
+    const before = await tx.user.findUniqueOrThrow({
+      where: { id },
+      select: { role: true },
+    });
+    const row = await tx.user.update({
+      where: { id },
+      data: { role },
+      select: userSelect,
+    });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "user.role_changed",
+        entityId: id,
+        entityLabel: row.name,
+        changes: { role: { from: toRole(before.role), to: role } },
+      }),
+    });
+    return toUser(row);
   });
-  return toUser(row);
 }
 
 /** Desactiva (y cierra sus sesiones) o reactiva a un usuario. */
 export async function updateUserActive(
   id: string,
   isActive: boolean,
+  actorId: string | null,
 ): Promise<User> {
-  if (isActive) {
-    const row = await db.user.update({
+  return db.$transaction(async (tx) => {
+    const row = await tx.user.update({
       where: { id },
-      data: { banned: false, banReason: null, banExpires: null },
+      data: isActive
+        ? { banned: false, banReason: null, banExpires: null }
+        : { banned: true, banReason: "Deactivated by the gym owner" },
       select: userSelect,
     });
+    if (!isActive) {
+      await tx.session.deleteMany({ where: { userId: id } });
+    }
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: isActive ? "user.reactivated" : "user.deactivated",
+        entityId: id,
+        entityLabel: row.name,
+      }),
+    });
     return toUser(row);
-  }
-
-  const [row] = await db.$transaction([
-    db.user.update({
-      where: { id },
-      data: { banned: true, banReason: "Deactivated by the gym owner" },
-      select: userSelect,
-    }),
-    db.session.deleteMany({ where: { userId: id } }),
-  ]);
-  return toUser(row);
+  });
 }
 
 /** Cambia la contraseña y cierra todas las sesiones del usuario. */
 export async function updateUserPassword(
   id: string,
   password: string,
+  actorId: string | null,
 ): Promise<void> {
   const context = await auth.$context;
   const hash = await context.password.hash(password);
-  await db.$transaction([
-    db.account.updateMany({
+  await db.$transaction(async (tx) => {
+    const user = await tx.user.findUniqueOrThrow({
+      where: { id },
+      select: { name: true },
+    });
+    await tx.account.updateMany({
       where: { userId: id, providerId: "credential" },
       data: { password: hash },
-    }),
-    db.session.deleteMany({ where: { userId: id } }),
-  ]);
+    });
+    await tx.session.deleteMany({ where: { userId: id } });
+    // Solo el hecho: nunca la contraseña ni su hash.
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "user.password_reset",
+        entityId: id,
+        entityLabel: user.name,
+      }),
+    });
+  });
 }

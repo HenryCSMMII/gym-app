@@ -6,6 +6,7 @@ import {
   ChartColumnIcon,
   DoorOpenIcon,
   DumbbellIcon,
+  HistoryIcon,
   IdCardIcon,
   LayoutDashboardIcon,
   UserCogIcon,
@@ -32,6 +33,13 @@ const usersItem = {
   icon: UserCogIcon,
 } as const;
 
+/** Solo para quien ve la auditoría (el dueño). */
+const activityItem = {
+  href: "/audit",
+  label: "Activity",
+  icon: HistoryIcon,
+} as const;
+
 function isActiveHref(href: string, pathname: string | null): boolean {
   if (pathname === null) return false;
   // Segmento completo: "/members/abc" activa Members, "/memberships" no.
@@ -45,11 +53,17 @@ function isActiveHref(href: string, pathname: string | null): boolean {
 export function SidebarNavLinks({
   pathname,
   showUsers = false,
+  showActivity = false,
 }: {
   pathname: string | null;
   showUsers?: boolean;
+  showActivity?: boolean;
 }) {
-  const items = showUsers ? [...navItems, usersItem] : navItems;
+  const items = [
+    ...navItems,
+    ...(showUsers ? [usersItem] : []),
+    ...(showActivity ? [activityItem] : []),
+  ];
   return (
     <nav
       aria-label="Main navigation"
@@ -83,6 +97,18 @@ export function SidebarNavLinks({
  * (/members/[id]) la URL solo se conoce al recibir la petición, así que debe
  * renderizarse dentro de <Suspense> con <SidebarNavLinks pathname={null} />.
  */
-export function SidebarNav({ showUsers = false }: { showUsers?: boolean }) {
-  return <SidebarNavLinks pathname={usePathname()} showUsers={showUsers} />;
+export function SidebarNav({
+  showUsers = false,
+  showActivity = false,
+}: {
+  showUsers?: boolean;
+  showActivity?: boolean;
+}) {
+  return (
+    <SidebarNavLinks
+      pathname={usePathname()}
+      showUsers={showUsers}
+      showActivity={showActivity}
+    />
+  );
 }

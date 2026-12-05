@@ -9,6 +9,7 @@
  */
 import { type IsoDate, fromIsoDate, toIsoDate } from "@/lib/dates";
 import type { Prisma } from "@/generated/prisma/client";
+import { auditLogData } from "@/lib/audit";
 import { db } from "@/lib/db";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
@@ -153,11 +154,18 @@ export async function hasOverlappingMembership(
 }
 
 /**
- * Crea la membresía y, si hay, su pago, en una sola operación (escritura
- * anidada de Prisma: o se guardan ambos o ninguno). Devuelve el id del pago.
+ * Crea la membresía y, si hay, su pago, en una sola transacción junto con su
+ * registro de auditoría (o se guardan todos o ninguno). Devuelve el id del pago.
+ * La auditoría guarda el precio de lista del plan junto al cobrado, para que
+ * los descuentos queden a la vista.
+ *
+ * Dentro de la transacción, una consulta a la vez y sin relaciones anidadas
+ * en el select: Prisma las pediría en paralelo sobre la misma conexión, algo
+ * que `pg` desaconseja (y dejará de admitir en pg@9).
  */
 export async function insertMembership({
   payment,
+  actorId,
   ...data
 }: {
   memberId: string;
@@ -170,17 +178,60 @@ export async function insertMembership({
     method: PaymentMethod;
     recordedById: string;
   };
+  /** Quién asigna (de la sesión), para la auditoría. */
+  actorId: string | null;
 }): Promise<{ paymentId: string | null }> {
-  const created = await db.membership.create({
-    data: {
-      ...data,
-      startDate: fromIsoDate(data.startDate),
-      endDate: fromIsoDate(data.endDate),
-      ...(payment ? { payment: { create: payment } } : {}),
-    },
-    select: { payment: { select: { id: true } } },
+  return db.$transaction(async (tx) => {
+    const { id } = await tx.membership.create({
+      data: {
+        ...data,
+        startDate: fromIsoDate(data.startDate),
+        endDate: fromIsoDate(data.endDate),
+      },
+      select: { id: true },
+    });
+    const created = payment
+      ? await tx.payment.create({
+          data: { ...payment, membershipId: id },
+          select: { id: true, receiptNumber: true },
+        })
+      : null;
+    const member = await tx.member.findUniqueOrThrow({
+      where: { id: data.memberId },
+      select: { firstName: true, lastName: true },
+    });
+    const plan = await tx.plan.findUniqueOrThrow({
+      where: { id: data.planId },
+      select: { name: true, priceCents: true },
+    });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "membership.assigned",
+        entityId: id,
+        entityLabel: membershipLabel(plan, member),
+        memberId: data.memberId,
+        values: {
+          plan: plan.name,
+          startDate: data.startDate,
+          endDate: data.endDate,
+          priceCents: data.priceCents,
+          listPriceCents: plan.priceCents,
+          method: payment?.method ?? null,
+          receiptNumber: created?.receiptNumber ?? null,
+        },
+      }),
+    });
+    return { paymentId: created?.id ?? null };
   });
-  return { paymentId: created.payment?.id ?? null };
+}
+
+/** "Monthly · Ana García": nombre legible de una membresía en la auditoría. */
+function membershipLabel(
+  plan: { name: string },
+  member: { firstName: string; lastName: string },
+): string {
+  return `${plan.name} · ${member.firstName} ${member.lastName}`;
 }
 
 /** Lo necesario para cancelar una membresía. */
@@ -209,27 +260,58 @@ export async function findMembershipForCancel(membershipId: string): Promise<{
     : null;
 }
 
-/** Cancela la membresía y anula su pago, juntos (transacción). */
+/**
+ * Cancela la membresía y anula su pago, junto con su auditoría (transacción).
+ * Una consulta a la vez, sin relaciones anidadas (ver insertMembership).
+ */
 export async function markMembershipCancelled(
   membershipId: string,
   reason: string,
   actorId: string,
 ): Promise<void> {
   const now = new Date();
-  await db.$transaction([
-    db.membership.update({
+  await db.$transaction(async (tx) => {
+    const membership = await tx.membership.update({
       where: { id: membershipId },
       data: { cancelledAt: now, cancelReason: reason, cancelledById: actorId },
-    }),
-    db.payment.updateMany({
+      select: { memberId: true, planId: true },
+    });
+    const voided = await tx.payment.updateMany({
       where: { membershipId, voidedAt: null },
       data: {
         voidedAt: now,
         voidReason: reason,
         voidedById: actorId,
       },
-    }),
-  ]);
+    });
+    const payment = await tx.payment.findUnique({
+      where: { membershipId },
+      select: { amountCents: true, receiptNumber: true },
+    });
+    const member = await tx.member.findUniqueOrThrow({
+      where: { id: membership.memberId },
+      select: { firstName: true, lastName: true },
+    });
+    const plan = await tx.plan.findUniqueOrThrow({
+      where: { id: membership.planId },
+      select: { name: true },
+    });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "membership.cancelled",
+        entityId: membershipId,
+        entityLabel: membershipLabel(plan, member),
+        memberId: membership.memberId,
+        values: {
+          reason,
+          voidedAmountCents:
+            voided.count > 0 ? (payment?.amountCents ?? null) : null,
+          receiptNumber: payment?.receiptNumber ?? null,
+        },
+      }),
+    });
+  });
 }
 
 // ── Lista global (/memberships) ────────────────────────────────────────────

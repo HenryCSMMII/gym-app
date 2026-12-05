@@ -298,6 +298,9 @@ const DEMO_USERS = [
 ] as const;
 
 async function seedUsers() {
+  // La auditoría es de solo agregar: un trigger impide DELETE, pero no
+  // TRUNCATE. Se vacía primero porque sus filas referencian a los usuarios.
+  await prisma.$executeRaw`TRUNCATE TABLE "AuditLog"`;
   // Borrar usuarios borra en cascada sus sesiones y credenciales.
   await prisma.user.deleteMany();
   for (const user of DEMO_USERS) {

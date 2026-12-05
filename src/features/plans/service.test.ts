@@ -16,6 +16,8 @@ vi.mock("./repository", () => ({
 }));
 
 const repo = vi.mocked(repository);
+// Usuario que hace el cambio (queda en la auditoría).
+const ACTOR = "user_owner";
 
 const monthly: Plan = {
   id: "plan_1",
@@ -36,17 +38,17 @@ describe("createPlan", () => {
     repo.findPlanByName.mockResolvedValue(null);
     repo.insertPlan.mockResolvedValue(monthly);
 
-    await expect(createPlan(input)).resolves.toEqual({
+    await expect(createPlan(input, ACTOR)).resolves.toEqual({
       ok: true,
       data: monthly,
     });
-    expect(repo.insertPlan).toHaveBeenCalledWith(input);
+    expect(repo.insertPlan).toHaveBeenCalledWith(input, ACTOR);
   });
 
   it("rechaza un nombre que ya existe", async () => {
     repo.findPlanByName.mockResolvedValue(monthly);
 
-    await expect(createPlan(input)).resolves.toEqual({
+    await expect(createPlan(input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "NAME_TAKEN",
     });
@@ -58,7 +60,7 @@ describe("updatePlan", () => {
   it("devuelve NOT_FOUND si el plan no existe", async () => {
     repo.findPlanById.mockResolvedValue(null);
 
-    await expect(updatePlan("missing", input)).resolves.toEqual({
+    await expect(updatePlan("missing", input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "NOT_FOUND",
     });
@@ -69,7 +71,7 @@ describe("updatePlan", () => {
     repo.findPlanByName.mockResolvedValue(null);
     repo.updatePlanById.mockResolvedValue(monthly);
 
-    const result = await updatePlan(monthly.id, input);
+    const result = await updatePlan(monthly.id, input, ACTOR);
 
     expect(result.ok).toBe(true);
     expect(repo.findPlanByName).toHaveBeenCalledWith("Monthly", monthly.id);
@@ -79,7 +81,7 @@ describe("updatePlan", () => {
     repo.findPlanById.mockResolvedValue(monthly);
     repo.findPlanByName.mockResolvedValue({ ...monthly, id: "plan_2" });
 
-    await expect(updatePlan(monthly.id, input)).resolves.toEqual({
+    await expect(updatePlan(monthly.id, input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "NAME_TAKEN",
     });
@@ -91,7 +93,7 @@ describe("setPlanActive", () => {
   it("devuelve NOT_FOUND si el plan no existe", async () => {
     repo.findPlanById.mockResolvedValue(null);
 
-    await expect(setPlanActive("missing", false)).resolves.toEqual({
+    await expect(setPlanActive("missing", false, ACTOR)).resolves.toEqual({
       ok: false,
       error: "NOT_FOUND",
     });
@@ -103,17 +105,17 @@ describe("deletePlan", () => {
   it("borra un plan sin membresías", async () => {
     repo.findPlanById.mockResolvedValue(monthly);
 
-    await expect(deletePlan(monthly.id)).resolves.toEqual({
+    await expect(deletePlan(monthly.id, ACTOR)).resolves.toEqual({
       ok: true,
       data: null,
     });
-    expect(repo.deletePlanById).toHaveBeenCalledWith(monthly.id);
+    expect(repo.deletePlanById).toHaveBeenCalledWith(monthly.id, ACTOR);
   });
 
   it("no borra un plan con membresías (hay que desactivarlo)", async () => {
     repo.findPlanById.mockResolvedValue({ ...monthly, membershipCount: 3 });
 
-    await expect(deletePlan(monthly.id)).resolves.toEqual({
+    await expect(deletePlan(monthly.id, ACTOR)).resolves.toEqual({
       ok: false,
       error: "HAS_MEMBERSHIPS",
     });

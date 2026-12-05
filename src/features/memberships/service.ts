@@ -146,6 +146,7 @@ export async function assignMembership(
       input.priceCents > 0
         ? { amountCents: input.priceCents, method: input.method, recordedById }
         : undefined,
+    actorId: recordedById,
   });
   return ok({ planName: plan.name, endDate, paymentId });
 }

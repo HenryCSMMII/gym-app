@@ -4,10 +4,10 @@
  * botones mostrar. Ocultar un botón es comodidad; la seguridad está en que
  * cada action vuelve a comprobar el permiso.
  *
- * - owner (dueño): todo.
+ * - owner (dueño): todo, incluida la auditoría (quién cambió qué).
  * - staff (recepción): opera el día a día (miembros, asignar membresías con
  *   su cobro, asistencia y reportes), pero no borra, no cancela membresías,
- *   no toca los planes ni administra usuarios.
+ *   no toca los planes, no administra usuarios ni ve la auditoría.
  */
 export const ROLES = ["owner", "staff"] as const;
 export type Role = (typeof ROLES)[number];
@@ -22,6 +22,7 @@ const permissionsByRole = {
     "reports:view",
     "plans:manage",
     "users:manage",
+    "audit:view",
   ],
   staff: [
     "members:write",

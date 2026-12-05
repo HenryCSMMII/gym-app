@@ -26,12 +26,13 @@ export function listUsers(): Promise<User[]> {
 }
 
 export async function createUser(
+  actorId: string,
   input: UserInput,
 ): Promise<Result<User, UserError>> {
   if (await repository.findUserByEmail(input.email)) {
     return err("EMAIL_TAKEN");
   }
-  return ok(await repository.insertUser(input));
+  return ok(await repository.insertUser(input, actorId));
 }
 
 /** ¿Quitarle a este usuario su condición de dueño activo deja al gimnasio sin dueños? */
@@ -52,7 +53,7 @@ export async function setUserRole(
   if (role !== "owner" && (await isLastActiveOwner(user))) {
     return err("LAST_OWNER");
   }
-  return ok(await repository.updateUserRole(userId, role));
+  return ok(await repository.updateUserRole(userId, role, actorId));
 }
 
 export async function setUserActive(
@@ -67,7 +68,7 @@ export async function setUserActive(
   if (!isActive && (await isLastActiveOwner(user))) {
     return err("LAST_OWNER");
   }
-  return ok(await repository.updateUserActive(userId, isActive));
+  return ok(await repository.updateUserActive(userId, isActive, actorId));
 }
 
 /**
@@ -82,6 +83,6 @@ export async function resetUserPassword(
   if (actorId === userId) return err("SELF");
   const user = await repository.findUserById(userId);
   if (!user) return err("NOT_FOUND");
-  await repository.updateUserPassword(userId, password);
+  await repository.updateUserPassword(userId, password, actorId);
   return ok(user);
 }

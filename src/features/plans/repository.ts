@@ -3,6 +3,7 @@
  * Sin reglas de negocio: solo lee y escribe.
  */
 import type { Prisma } from "@/generated/prisma/client";
+import { auditLogData, diffChanges, hasChanges } from "@/lib/audit";
 import { db } from "@/lib/db";
 
 import type { PlanInput } from "./schemas";
@@ -61,32 +62,110 @@ export async function findPlanByName(
   return row ? toPlan(row) : null;
 }
 
-export async function insertPlan(data: PlanInput): Promise<Plan> {
-  return toPlan(await db.plan.create({ data, select: planSelect }));
+// ── Escrituras: cada una registra su auditoría en la misma transacción ─────
+
+/** Campos del plan que se registran en la auditoría. */
+const auditedSelect = {
+  name: true,
+  priceCents: true,
+  durationDays: true,
+} satisfies Prisma.PlanSelect;
+
+export async function insertPlan(
+  data: PlanInput,
+  actorId: string | null,
+): Promise<Plan> {
+  return db.$transaction(async (tx) => {
+    const row = await tx.plan.create({ data, select: planSelect });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "plan.created",
+        entityId: row.id,
+        entityLabel: row.name,
+        values: { ...data },
+      }),
+    });
+    return toPlan(row);
+  });
 }
 
 export async function updatePlanById(
   id: string,
   data: PlanInput,
+  actorId: string | null,
 ): Promise<Plan> {
-  return toPlan(
-    await db.plan.update({ where: { id }, data, select: planSelect }),
-  );
+  return db.$transaction(async (tx) => {
+    const before = await tx.plan.findUniqueOrThrow({
+      where: { id },
+      select: auditedSelect,
+    });
+    const row = await tx.plan.update({
+      where: { id },
+      data,
+      select: planSelect,
+    });
+    const changes = diffChanges(before, { ...data });
+    // Guardar sin cambios no deja registro.
+    if (hasChanges(changes)) {
+      await tx.auditLog.create({
+        data: auditLogData({
+          actorId,
+          action: "plan.updated",
+          entityId: id,
+          entityLabel: row.name,
+          changes,
+        }),
+      });
+    }
+    return toPlan(row);
+  });
 }
 
 export async function updatePlanActive(
   id: string,
   isActive: boolean,
+  actorId: string | null,
 ): Promise<Plan> {
-  return toPlan(
-    await db.plan.update({
+  return db.$transaction(async (tx) => {
+    const before = await tx.plan.findUniqueOrThrow({
+      where: { id },
+      select: { isActive: true },
+    });
+    const row = await tx.plan.update({
       where: { id },
       data: { isActive },
       select: planSelect,
-    }),
-  );
+    });
+    if (before.isActive !== isActive) {
+      await tx.auditLog.create({
+        data: auditLogData({
+          actorId,
+          action: isActive ? "plan.activated" : "plan.deactivated",
+          entityId: id,
+          entityLabel: row.name,
+        }),
+      });
+    }
+    return toPlan(row);
+  });
 }
 
-export async function deletePlanById(id: string): Promise<void> {
-  await db.plan.delete({ where: { id } });
+/** Borra el plan. La auditoría conserva sus datos. */
+export async function deletePlanById(
+  id: string,
+  actorId: string | null,
+): Promise<void> {
+  await db.$transaction(async (tx) => {
+    const row = await tx.plan.delete({ where: { id }, select: auditedSelect });
+    await tx.auditLog.create({
+      data: auditLogData({
+        actorId,
+        action: "plan.deleted",
+        entityId: id,
+        entityLabel: row.name,
+        values: row,
+      }),
+    });
+  });
 }

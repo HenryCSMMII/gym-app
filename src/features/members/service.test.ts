@@ -25,6 +25,8 @@ vi.mock("./repository", () => ({
 }));
 
 const repo = vi.mocked(repository);
+// Usuario que hace el cambio (queda en la auditoría).
+const ACTOR = "user_owner";
 
 const ana: Member = {
   id: "member_1",
@@ -91,13 +93,17 @@ describe("createMember", () => {
     repo.findMemberByEmail.mockResolvedValue(null);
     repo.insertMember.mockResolvedValue(ana);
 
-    await expect(createMember(input)).resolves.toEqual({ ok: true, data: ana });
+    await expect(createMember(input, ACTOR)).resolves.toEqual({
+      ok: true,
+      data: ana,
+    });
+    expect(repo.insertMember).toHaveBeenCalledWith(input, ACTOR);
   });
 
   it("rechaza un email ya registrado", async () => {
     repo.findMemberByEmail.mockResolvedValue(ana);
 
-    await expect(createMember(input)).resolves.toEqual({
+    await expect(createMember(input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "EMAIL_TAKEN",
     });
@@ -111,7 +117,7 @@ describe("updateMember", () => {
     repo.findMemberByEmail.mockResolvedValue(null);
     repo.updateMemberById.mockResolvedValue(ana);
 
-    expect((await updateMember(ana.id, input)).ok).toBe(true);
+    expect((await updateMember(ana.id, input, ACTOR)).ok).toBe(true);
     expect(repo.findMemberByEmail).toHaveBeenCalledWith(ana.email, ana.id);
   });
 
@@ -119,7 +125,7 @@ describe("updateMember", () => {
     repo.findMemberById.mockResolvedValue(ana);
     repo.findMemberByEmail.mockResolvedValue({ ...ana, id: "member_2" });
 
-    await expect(updateMember(ana.id, input)).resolves.toEqual({
+    await expect(updateMember(ana.id, input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "EMAIL_TAKEN",
     });
@@ -128,7 +134,7 @@ describe("updateMember", () => {
   it("devuelve NOT_FOUND si no existe", async () => {
     repo.findMemberById.mockResolvedValue(null);
 
-    await expect(updateMember("missing", input)).resolves.toEqual({
+    await expect(updateMember("missing", input, ACTOR)).resolves.toEqual({
       ok: false,
       error: "NOT_FOUND",
     });
@@ -140,7 +146,7 @@ describe("setMemberStatus", () => {
     repo.findMemberById.mockResolvedValue(ana);
     repo.updateMemberStatus.mockResolvedValue({ ...ana, status: "INACTIVE" });
 
-    const result = await setMemberStatus(ana.id, "INACTIVE");
+    const result = await setMemberStatus(ana.id, "INACTIVE", ACTOR);
 
     expect(result.ok && result.data.status).toBe("INACTIVE");
   });
@@ -150,17 +156,17 @@ describe("deleteMember", () => {
   it("borra un miembro sin membresías", async () => {
     repo.findMemberById.mockResolvedValue(ana);
 
-    await expect(deleteMember(ana.id)).resolves.toEqual({
+    await expect(deleteMember(ana.id, ACTOR)).resolves.toEqual({
       ok: true,
       data: null,
     });
-    expect(repo.deleteMemberById).toHaveBeenCalledWith(ana.id);
+    expect(repo.deleteMemberById).toHaveBeenCalledWith(ana.id, ACTOR);
   });
 
   it("no borra un miembro con membresías (hay que desactivarlo)", async () => {
     repo.findMemberById.mockResolvedValue({ ...ana, membershipCount: 2 });
 
-    await expect(deleteMember(ana.id)).resolves.toEqual({
+    await expect(deleteMember(ana.id, ACTOR)).resolves.toEqual({
       ok: false,
       error: "HAS_MEMBERSHIPS",
     });

@@ -94,6 +94,7 @@ model User {
   paymentsVoided       Payment[]    @relation("PaymentVoidedBy")
   checkInsRecorded     CheckIn[]    @relation("CheckInRecordedBy")
   membershipsCancelled Membership[] @relation("MembershipCancelledBy")
+  auditLogs            AuditLog[]   @relation("AuditActor")
 }
 
 // Sesión iniciada: la cookie del navegador guarda el token. Al cerrar sesión
@@ -205,4 +206,39 @@ model CheckIn {
 
   @@index([memberId, checkedInAt])
   @@index([checkedInAt])
+}
+
+// ── Auditoría ───────────────────────────────────────────────────────────────
+// Ver docs/adr/0007-auditoria.md.
+
+// Un cambio de datos: quién hizo qué, sobre qué y cuándo. Se escribe en la
+// misma transacción que el cambio. Nunca se modifica ni se borra (un trigger
+// de la base lo impide; ver la migración add_audit_log).
+model AuditLog {
+  id          String   @id @default(cuid())
+  createdAt   DateTime @default(now())
+  // Quién lo hizo. Nulo: un script de mantenimiento (sin sesión).
+  // Restrict: un usuario con historial no se puede borrar (se desactiva).
+  actorId     String?
+  // Qué pasó, p. ej. "member.updated". Lista en src/lib/audit.ts.
+  action      String
+  // Sobre qué: tipo ("member", "plan"...) e id del registro.
+  entityType  String
+  entityId    String
+  // Nombre legible del registro en ese momento ("Ana García", "Monthly"):
+  // se conserva aunque el registro cambie o se borre.
+  entityLabel String
+  // Miembro afectado (también en membresías y check-ins), para su historial.
+  // Sin clave foránea: el registro sobrevive si el miembro se borra.
+  memberId    String?
+  // Detalle: valores nuevos al crear, { campo: { from, to } } al editar.
+  // Nunca contraseñas ni hashes.
+  details     Json?
+
+  actor User? @relation("AuditActor", fields: [actorId], references: [id], onDelete: Restrict)
+
+  @@index([createdAt])
+  @@index([actorId, createdAt])
+  @@index([memberId, createdAt])
+  @@index([entityType, entityId])
 }
