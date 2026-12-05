@@ -4,42 +4,68 @@
  * Lee también las tablas Member, Plan y Payment (solo los campos que
  * necesita): las features no importan código entre sí, pero un repository sí
  * puede consultar cualquier tabla. Ver docs/adr/0002-feature-memberships.md.
- * Escribe el pago inicial al asignar (es parte de ese caso de uso, ADR 0005).
+ * Escribe el pago al asignar y lo anula al cancelar (son parte de esos casos
+ * de uso; ver docs/adr/0006-pago-unico-por-adelantado.md).
  */
 import { type IsoDate, fromIsoDate, toIsoDate } from "@/lib/dates";
 import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
-/** Membresía con fechas como "YYYY-MM-DD". */
+/** Membresía con fechas como "YYYY-MM-DD" (incluye las canceladas). */
 export type MembershipRecord = {
   id: string;
   planId: string;
   planName: string;
   startDate: IsoDate;
   endDate: IsoDate;
-  /** Precio acordado. */
+  /** Precio (pagado completo al asignar). */
   priceCents: number;
-  /** Suma de los pagos no anulados. */
-  paidCents: number;
-  /** priceCents - paidCents (0 = saldada). */
-  balanceCents: number;
+  /** Método con que se pagó (null si el precio fue 0). */
+  paymentMethod: PaymentMethod | null;
+  cancelled: boolean;
+  cancelReason: string | null;
 };
 
-/** Pagos que cuentan para el saldo (los anulados no). */
-const validPayments = {
-  where: { voidedAt: null },
-  select: { amountCents: true },
+/** Campos comunes para armar un MembershipRecord. */
+const recordSelect = {
+  id: true,
+  planId: true,
+  startDate: true,
+  endDate: true,
+  priceCents: true,
+  cancelledAt: true,
+  cancelReason: true,
+  plan: { select: { name: true } },
+  payment: { select: { method: true } },
 } as const;
 
-/** Precio, pagado y saldo a partir de los pagos válidos de una membresía. */
-function withBalance<T extends { priceCents: number }>(
-  row: T & { payments: { amountCents: number }[] },
-): Omit<T, "payments"> & { paidCents: number; balanceCents: number } {
-  const { payments, ...rest } = row;
-  const paidCents = payments.reduce((sum, p) => sum + p.amountCents, 0);
-  return { ...rest, paidCents, balanceCents: row.priceCents - paidCents };
+function toRecord(row: {
+  id: string;
+  planId: string;
+  startDate: Date;
+  endDate: Date;
+  priceCents: number;
+  cancelledAt: Date | null;
+  cancelReason: string | null;
+  plan: { name: string };
+  payment: { method: PaymentMethod } | null;
+}): MembershipRecord {
+  return {
+    id: row.id,
+    planId: row.planId,
+    planName: row.plan.name,
+    startDate: toIsoDate(row.startDate),
+    endDate: toIsoDate(row.endDate),
+    priceCents: row.priceCents,
+    paymentMethod: row.payment?.method ?? null,
+    cancelled: row.cancelledAt !== null,
+    cancelReason: row.cancelReason,
+  };
 }
+
+/** Solo las membresías no canceladas (las que cuentan). */
+const notCancelled = { cancelledAt: null };
 
 /** Plan tal como lo necesita esta feature (para elegir y calcular fechas). */
 export type PlanOption = {
@@ -58,29 +84,16 @@ const planOptionSelect = {
   isActive: true,
 } as const;
 
-/** De la más reciente a la más antigua. */
+/** De la más reciente a la más antigua (incluye las canceladas). */
 export async function findMembershipsByMemberId(
   memberId: string,
 ): Promise<MembershipRecord[]> {
   const rows = await db.membership.findMany({
     where: { memberId },
-    select: {
-      id: true,
-      planId: true,
-      startDate: true,
-      endDate: true,
-      priceCents: true,
-      plan: { select: { name: true } },
-      payments: validPayments,
-    },
+    select: recordSelect,
     orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
   });
-  return rows.map(({ plan, startDate, endDate, ...row }) => ({
-    ...withBalance(row),
-    planName: plan.name,
-    startDate: toIsoDate(startDate),
-    endDate: toIsoDate(endDate),
-  }));
+  return rows.map(toRecord);
 }
 
 export type MemberSummary = {
@@ -121,7 +134,7 @@ export async function findActivePlanOptions(): Promise<PlanOption[]> {
   });
 }
 
-/** ¿Alguna membresía del miembro se solapa con [startDate, endDate]? */
+/** ¿Alguna membresía (no cancelada) del miembro se solapa con [startDate, endDate]? */
 export async function hasOverlappingMembership(
   memberId: string,
   startDate: IsoDate,
@@ -130,6 +143,7 @@ export async function hasOverlappingMembership(
   const overlapping = await db.membership.findFirst({
     where: {
       memberId,
+      ...notCancelled,
       startDate: { lte: fromIsoDate(endDate) },
       endDate: { gte: fromIsoDate(startDate) },
     },
@@ -139,11 +153,11 @@ export async function hasOverlappingMembership(
 }
 
 /**
- * Crea la membresía y, si hay, su pago inicial, en una sola operación
- * (escritura anidada de Prisma: o se guardan ambos o ninguno).
+ * Crea la membresía y, si hay, su pago, en una sola operación (escritura
+ * anidada de Prisma: o se guardan ambos o ninguno). Devuelve el id del pago.
  */
 export async function insertMembership({
-  initialPayment,
+  payment,
   ...data
 }: {
   memberId: string;
@@ -151,20 +165,71 @@ export async function insertMembership({
   startDate: IsoDate;
   endDate: IsoDate;
   priceCents: number;
-  initialPayment?: {
+  payment?: {
     amountCents: number;
     method: PaymentMethod;
     recordedById: string;
   };
-}): Promise<void> {
-  await db.membership.create({
+}): Promise<{ paymentId: string | null }> {
+  const created = await db.membership.create({
     data: {
       ...data,
       startDate: fromIsoDate(data.startDate),
       endDate: fromIsoDate(data.endDate),
-      ...(initialPayment ? { payments: { create: initialPayment } } : {}),
+      ...(payment ? { payment: { create: payment } } : {}),
+    },
+    select: { payment: { select: { id: true } } },
+  });
+  return { paymentId: created.payment?.id ?? null };
+}
+
+/** Lo necesario para cancelar una membresía. */
+export async function findMembershipForCancel(membershipId: string): Promise<{
+  id: string;
+  memberId: string;
+  planName: string;
+  cancelled: boolean;
+} | null> {
+  const row = await db.membership.findUnique({
+    where: { id: membershipId },
+    select: {
+      id: true,
+      memberId: true,
+      cancelledAt: true,
+      plan: { select: { name: true } },
     },
   });
+  return row
+    ? {
+        id: row.id,
+        memberId: row.memberId,
+        planName: row.plan.name,
+        cancelled: row.cancelledAt !== null,
+      }
+    : null;
+}
+
+/** Cancela la membresía y anula su pago, juntos (transacción). */
+export async function markMembershipCancelled(
+  membershipId: string,
+  reason: string,
+  actorId: string,
+): Promise<void> {
+  const now = new Date();
+  await db.$transaction([
+    db.membership.update({
+      where: { id: membershipId },
+      data: { cancelledAt: now, cancelReason: reason, cancelledById: actorId },
+    }),
+    db.payment.updateMany({
+      where: { membershipId, voidedAt: null },
+      data: {
+        voidedAt: now,
+        voidReason: reason,
+        voidedById: actorId,
+      },
+    }),
+  ]);
 }
 
 // ── Lista global (/memberships) ────────────────────────────────────────────
@@ -176,7 +241,7 @@ export type MembershipListRow = MembershipRecord & {
 };
 
 export type MembershipListView =
-  "all" | "active" | "upcoming" | "expired" | "balance";
+  "all" | "active" | "upcoming" | "expired" | "cancelled";
 export type MembershipListSort = "member" | "plan" | "start" | "end" | "price";
 
 /** Filtros de la lista (todos opcionales y combinables). */
@@ -193,36 +258,27 @@ export type MembershipListFilters = {
 };
 
 /**
- * Ids de las membresías con saldo pendiente (precio > pagos no anulados).
- * Prisma no filtra por la suma de una relación: se calcula en SQL.
+ * Condición de cada vista, relativa a "hoy". Las canceladas solo aparecen en
+ * "all" y en su propia vista.
  */
-async function findIdsWithBalance(): Promise<string[]> {
-  const rows = await db.$queryRaw<{ id: string }[]>`
-    SELECT m."id"
-    FROM "Membership" m
-    LEFT JOIN "Payment" p
-      ON p."membershipId" = m."id" AND p."voidedAt" IS NULL
-    GROUP BY m."id", m."priceCents"
-    HAVING m."priceCents" > COALESCE(SUM(p."amountCents"), 0)
-  `;
-  return rows.map((row) => row.id);
-}
-
-/** Condición de cada vista, relativa a "hoy". */
-async function viewWhere(
+function viewWhere(
   view: MembershipListView,
   today: IsoDate,
-): Promise<Prisma.MembershipWhereInput> {
+): Prisma.MembershipWhereInput {
   const day = fromIsoDate(today);
   switch (view) {
-    case "balance":
-      return { id: { in: await findIdsWithBalance() } };
+    case "cancelled":
+      return { NOT: notCancelled };
     case "active": // incluye las que vencen pronto
-      return { startDate: { lte: day }, endDate: { gte: day } };
+      return {
+        ...notCancelled,
+        startDate: { lte: day },
+        endDate: { gte: day },
+      };
     case "upcoming":
-      return { startDate: { gt: day } };
+      return { ...notCancelled, startDate: { gt: day } };
     case "expired":
-      return { endDate: { lt: day } };
+      return { ...notCancelled, endDate: { lt: day } };
     case "all":
       return {};
   }
@@ -285,8 +341,8 @@ const viewOrder: Record<
   upcoming: [{ startDate: "asc" }],
   // Las que vencieron más recientemente, primero.
   expired: [{ endDate: "desc" }],
-  // Las más antiguas primero (las deudas más viejas).
-  balance: [{ startDate: "asc" }],
+  // Las canceladas más recientemente, primero.
+  cancelled: [{ cancelledAt: "desc" }],
   all: [{ startDate: "desc" }],
 };
 
@@ -323,9 +379,7 @@ export async function findMembershipsPage({
   skip: number;
   take: number;
 }): Promise<{ rows: MembershipListRow[]; total: number }> {
-  const where = {
-    AND: [await viewWhere(view, today), ...filtersWhere(filters)],
-  };
+  const where = { AND: [viewWhere(view, today), ...filtersWhere(filters)] };
   const orderBy = [
     ...(sort ? sortOrder(sort.field, sort.dir) : viewOrder[view]),
     { id: "asc" as const }, // desempate estable para paginar
@@ -335,15 +389,9 @@ export async function findMembershipsPage({
     db.membership.findMany({
       where,
       select: {
-        id: true,
-        planId: true,
+        ...recordSelect,
         memberId: true,
-        startDate: true,
-        endDate: true,
-        priceCents: true,
-        plan: { select: { name: true } },
         member: { select: { firstName: true, lastName: true } },
-        payments: validPayments,
       },
       orderBy,
       skip,
@@ -353,12 +401,10 @@ export async function findMembershipsPage({
   ]);
 
   return {
-    rows: rows.map(({ plan, member, startDate, endDate, ...row }) => ({
-      ...withBalance(row),
-      planName: plan.name,
+    rows: rows.map(({ member, memberId, ...row }) => ({
+      ...toRecord(row),
+      memberId,
       memberName: `${member.firstName} ${member.lastName}`,
-      startDate: toIsoDate(startDate),
-      endDate: toIsoDate(endDate),
     })),
     total,
   };
@@ -369,13 +415,11 @@ export async function countMembershipsByView(
   filters: MembershipListFilters,
   today: IsoDate,
 ): Promise<Record<MembershipListView, number>> {
-  const views = ["all", "active", "upcoming", "expired", "balance"] as const;
+  const views = ["all", "active", "upcoming", "expired", "cancelled"] as const;
   const counts = await Promise.all(
-    views.map(async (view) =>
+    views.map((view) =>
       db.membership.count({
-        where: {
-          AND: [await viewWhere(view, today), ...filtersWhere(filters)],
-        },
+        where: { AND: [viewWhere(view, today), ...filtersWhere(filters)] },
       }),
     ),
   );
@@ -394,7 +438,7 @@ export async function findAllPlanOptions(): Promise<PlanOption[]> {
 
 // ── Indicadores del dashboard ──────────────────────────────────────────────
 
-/** Miembros activos con una membresía vigente hoy. */
+/** Miembros activos con una membresía (no cancelada) vigente hoy. */
 export function countMembersWithActiveMembership(
   today: IsoDate,
 ): Promise<number> {
@@ -402,7 +446,13 @@ export function countMembersWithActiveMembership(
   return db.member.count({
     where: {
       status: "ACTIVE",
-      memberships: { some: { startDate: { lte: day }, endDate: { gte: day } } },
+      memberships: {
+        some: {
+          ...notCancelled,
+          startDate: { lte: day },
+          endDate: { gte: day },
+        },
+      },
     },
   });
 }
@@ -436,8 +486,9 @@ export type RenewalCandidate = {
 };
 
 /**
- * Membresías que terminan entre `from` y `to` (inclusive) y que son la ÚLTIMA
- * de su miembro (es decir, aún no renovó). Solo miembros activos.
+ * Membresías (no canceladas) que terminan entre `from` y `to` (inclusive) y
+ * que son la ÚLTIMA de su miembro (es decir, aún no renovó). Solo miembros
+ * activos.
  */
 export async function findUnrenewedMembershipsEndingBetween(
   from: IsoDate,
@@ -445,6 +496,7 @@ export async function findUnrenewedMembershipsEndingBetween(
 ): Promise<RenewalCandidate[]> {
   const rows = await db.membership.findMany({
     where: {
+      ...notCancelled,
       endDate: { gte: fromIsoDate(from), lte: fromIsoDate(to) },
       member: { status: "ACTIVE" },
     },
@@ -464,7 +516,10 @@ export async function findUnrenewedMembershipsEndingBetween(
   // Fin de la última membresía de cada uno: si es posterior, ya renovó.
   const latest = await db.membership.groupBy({
     by: ["memberId"],
-    where: { memberId: { in: rows.map((row) => row.memberId) } },
+    where: {
+      ...notCancelled,
+      memberId: { in: rows.map((row) => row.memberId) },
+    },
     _max: { endDate: true },
   });
   const latestEnd = new Map(

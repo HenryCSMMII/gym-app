@@ -4,6 +4,7 @@ import * as repository from "./repository";
 import type { MembershipRecord, PlanOption } from "./repository";
 import {
   assignMembership,
+  cancelMembership,
   getMembershipsOverview,
   getMembershipStats,
   getRenewalLists,
@@ -13,6 +14,8 @@ import {
 // El service se testea sin base de datos: reemplazamos el repository por mocks.
 vi.mock("./repository", () => ({
   findMembershipsByMemberId: vi.fn(),
+  findMembershipForCancel: vi.fn(),
+  markMembershipCancelled: vi.fn(),
   findMemberSummary: vi.fn(),
   findPlanOption: vi.fn(),
   findActivePlanOptions: vi.fn(),
@@ -41,7 +44,6 @@ const input = {
   planId: monthly.id,
   startDate: "2026-12-04",
   priceCents: 3000,
-  amountPaidCents: 3000,
   method: "CARD" as const,
 };
 const ACTOR = "user_reception";
@@ -51,16 +53,17 @@ beforeEach(() => {
 });
 
 describe("assignMembership", () => {
-  it("calcula la fecha de fin, guarda el precio acordado (no el del plan) y el pago", async () => {
+  it("calcula la fecha de fin y cobra el precio completo (no el del plan)", async () => {
     repo.findMemberSummary.mockResolvedValue(activeMember);
     repo.findPlanOption.mockResolvedValue(monthly);
     repo.hasOverlappingMembership.mockResolvedValue(false);
+    repo.insertMembership.mockResolvedValue({ paymentId: "pay_1" });
 
     const result = await assignMembership("member_1", input, ACTOR);
 
     expect(result).toEqual({
       ok: true,
-      data: { planName: "Monthly", endDate: "2027-01-02", balanceCents: 0 },
+      data: { planName: "Monthly", endDate: "2027-01-02", paymentId: "pay_1" },
     });
     expect(repo.insertMembership).toHaveBeenCalledWith({
       memberId: "member_1",
@@ -68,50 +71,21 @@ describe("assignMembership", () => {
       startDate: "2026-12-04",
       endDate: "2027-01-02",
       priceCents: 3000,
-      initialPayment: {
-        amountCents: 3000,
-        method: "CARD",
-        recordedById: ACTOR,
-      },
+      payment: { amountCents: 3000, method: "CARD", recordedById: ACTOR },
     });
   });
 
-  it("con pago parcial deja el resto como saldo", async () => {
+  it("con precio 0 (cortesía) no registra un pago", async () => {
     repo.findMemberSummary.mockResolvedValue(activeMember);
     repo.findPlanOption.mockResolvedValue(monthly);
     repo.hasOverlappingMembership.mockResolvedValue(false);
+    repo.insertMembership.mockResolvedValue({ paymentId: null });
 
-    const result = await assignMembership(
-      "member_1",
-      { ...input, amountPaidCents: 1000 },
-      ACTOR,
-    );
-
-    expect(result).toMatchObject({ ok: true, data: { balanceCents: 2000 } });
-    expect(repo.insertMembership).toHaveBeenCalledWith(
-      expect.objectContaining({
-        initialPayment: expect.objectContaining({ amountCents: 1000 }),
-      }),
-    );
-  });
-
-  it("sin pago ahora no crea un pago (todo queda como saldo)", async () => {
-    repo.findMemberSummary.mockResolvedValue(activeMember);
-    repo.findPlanOption.mockResolvedValue(monthly);
-    repo.hasOverlappingMembership.mockResolvedValue(false);
-
-    await assignMembership("member_1", { ...input, amountPaidCents: 0 }, ACTOR);
+    await assignMembership("member_1", { ...input, priceCents: 0 }, ACTOR);
 
     expect(repo.insertMembership).toHaveBeenCalledWith(
-      expect.objectContaining({ initialPayment: undefined }),
+      expect.objectContaining({ priceCents: 0, payment: undefined }),
     );
-  });
-
-  it("rechaza pagar más que el precio", async () => {
-    await expect(
-      assignMembership("member_1", { ...input, amountPaidCents: 3001 }, ACTOR),
-    ).resolves.toEqual({ ok: false, error: "OVERPAYMENT" });
-    expect(repo.insertMembership).not.toHaveBeenCalled();
   });
 
   it.each([
@@ -158,7 +132,7 @@ describe("getMembershipsOverview", () => {
     startDate: string,
     endDate: string,
     priceCents: number,
-    paidCents = priceCents,
+    cancelled = false,
   ): MembershipRecord => ({
     id,
     planId: monthly.id,
@@ -166,15 +140,18 @@ describe("getMembershipsOverview", () => {
     startDate,
     endDate,
     priceCents,
-    paidCents,
-    balanceCents: priceCents - paidCents,
+    paymentMethod: priceCents > 0 ? "CASH" : null,
+    cancelled,
+    cancelReason: cancelled ? "Wrong method" : null,
   });
 
   it("calcula estados, total pagado e inicio sugerido", async () => {
     repo.findMemberSummary.mockResolvedValue(activeMember);
     repo.findActivePlanOptions.mockResolvedValue([monthly]);
     repo.findMembershipsByMemberId.mockResolvedValue([
-      record("m2", "2026-11-10", "2026-12-09", 3500, 1500),
+      // Cancelada por error: no suma ni cuenta para el inicio sugerido.
+      record("m3", "2026-12-10", "2027-01-08", 3500, true),
+      record("m2", "2026-11-10", "2026-12-09", 3500),
       record("m1", "2026-10-11", "2026-11-09", 2500),
     ]);
 
@@ -184,12 +161,11 @@ describe("getMembershipsOverview", () => {
     if (!result.ok) return;
     expect(result.data.memberName).toBe("Ana Pérez");
     expect(result.data.memberships.map((m) => m.status)).toEqual([
+      "CANCELLED",
       "EXPIRING",
       "EXPIRED",
     ]);
-    // Pagado: 1500 + 2500; debe: 2000 de la membresía actual.
-    expect(result.data.totalPaidCents).toBe(4000);
-    expect(result.data.totalBalanceCents).toBe(2000);
+    expect(result.data.totalPaidCents).toBe(6000);
     expect(result.data.suggestedStartDate).toBe("2026-12-10");
   });
 
@@ -223,8 +199,9 @@ describe("listMemberships", () => {
           startDate: "2026-12-10",
           endDate: "2027-01-08",
           priceCents: 3500,
-          paidCents: 3500,
-          balanceCents: 0,
+          paymentMethod: "CARD",
+          cancelled: false,
+          cancelReason: null,
         },
       ],
       total: 31,
@@ -234,7 +211,7 @@ describe("listMemberships", () => {
       active: 31,
       upcoming: 1,
       expired: 8,
-      balance: 2,
+      cancelled: 2,
     });
     repo.findAllPlanOptions.mockResolvedValue([monthly]);
 
@@ -286,7 +263,7 @@ describe("listMemberships", () => {
       active: 0,
       upcoming: 0,
       expired: 0,
-      balance: 0,
+      cancelled: 0,
     });
     repo.findAllPlanOptions.mockResolvedValue([]);
 
@@ -372,5 +349,50 @@ describe("getRenewalLists", () => {
       ["c", -3],
       ["b", -24],
     ]);
+  });
+});
+
+describe("cancelMembership", () => {
+  it("cancela y anula su pago, guardando motivo y quién lo hizo", async () => {
+    repo.findMembershipForCancel.mockResolvedValue({
+      id: "ms_1",
+      memberId: "member_1",
+      planName: "Monthly",
+      cancelled: false,
+    });
+
+    expect(await cancelMembership("ms_1", "Wrong method", "owner_1")).toEqual({
+      ok: true,
+      data: { planName: "Monthly", memberId: "member_1" },
+    });
+    expect(repo.markMembershipCancelled).toHaveBeenCalledWith(
+      "ms_1",
+      "Wrong method",
+      "owner_1",
+    );
+  });
+
+  it("no cancela dos veces", async () => {
+    repo.findMembershipForCancel.mockResolvedValue({
+      id: "ms_1",
+      memberId: "member_1",
+      planName: "Monthly",
+      cancelled: true,
+    });
+
+    expect(await cancelMembership("ms_1", "Again", "owner_1")).toEqual({
+      ok: false,
+      error: "ALREADY_CANCELLED",
+    });
+    expect(repo.markMembershipCancelled).not.toHaveBeenCalled();
+  });
+
+  it("devuelve NOT_FOUND si no existe", async () => {
+    repo.findMembershipForCancel.mockResolvedValue(null);
+
+    expect(await cancelMembership("missing", "Reason", "owner_1")).toEqual({
+      ok: false,
+      error: "NOT_FOUND",
+    });
   });
 });

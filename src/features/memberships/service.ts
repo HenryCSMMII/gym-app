@@ -4,11 +4,13 @@
  * - Solo se asignan planes ACTIVOS a miembros ACTIVOS.
  * - Las membresías de un miembro no se solapan. Renovar = empezar el día
  *   siguiente a que termine la última.
- * - El precio acordado se guarda en la membresía (por defecto, el del plan;
- *   se puede ajustar para descuentos) y no cambia si luego cambia el plan.
- * - Al asignar se puede cobrar todo, una parte o nada: lo que falte queda
- *   como saldo (se cobra después desde la feature payments). Nunca más que
- *   el precio.
+ * - El precio se guarda en la membresía (por defecto, el del plan; se puede
+ *   ajustar para descuentos) y no cambia si luego cambia el plan.
+ * - Se paga COMPLETO y POR ADELANTADO al asignar: un solo pago por el precio,
+ *   con su método (si el precio es 0, cortesía, no hay pago). No hay saldos.
+ * - Un error se corrige cancelando la membresía (solo el dueño, con motivo):
+ *   no se borra, su pago queda anulado y deja de contar (solapamientos,
+ *   check-in, ingresos, renovaciones). Luego se asigna de nuevo.
  * - Fechas inclusive y estados (UPCOMING / ACTIVE / EXPIRING / EXPIRED): ver
  *   rules.ts (funciones puras, también usadas en el navegador).
  *
@@ -60,14 +62,15 @@ export type MembershipError =
   | "PLAN_NOT_FOUND"
   | "PLAN_INACTIVE"
   | "OVERLAPS"
-  | "OVERPAYMENT";
+  | "NOT_FOUND"
+  | "ALREADY_CANCELLED";
 
 export type MembershipsOverview = {
   memberName: string;
   memberIsActive: boolean;
   memberships: MembershipWithStatus[];
+  /** Pagado en total (membresías no canceladas). */
   totalPaidCents: number;
-  totalBalanceCents: number;
   /** Planes que se pueden asignar ahora. */
   plans: PlanOption[];
   suggestedStartDate: IsoDate;
@@ -85,6 +88,7 @@ export async function getMembershipsOverview(
     repository.findActivePlanOptions(),
   ]);
 
+  const valid = records.filter((record) => !record.cancelled);
   return ok({
     memberName: member.fullName,
     memberIsActive: member.status === "ACTIVE",
@@ -92,15 +96,14 @@ export async function getMembershipsOverview(
       ...record,
       ...membershipStatus(record, today),
     })),
-    totalPaidCents: records.reduce((sum, r) => sum + r.paidCents, 0),
-    totalBalanceCents: records.reduce((sum, r) => sum + r.balanceCents, 0),
+    totalPaidCents: valid.reduce((sum, r) => sum + r.priceCents, 0),
     plans,
-    suggestedStartDate: suggestedStartDate(records, today),
+    suggestedStartDate: suggestedStartDate(valid, today),
   });
 }
 
 /**
- * Asigna un plan y registra el pago inicial (si `amountPaidCents` > 0).
+ * Asigna un plan y registra su pago completo (si el precio es > 0).
  * `recordedById`: el usuario que cobra (para el recibo).
  */
 export async function assignMembership(
@@ -109,12 +112,10 @@ export async function assignMembership(
   recordedById: string,
 ): Promise<
   Result<
-    { planName: string; endDate: IsoDate; balanceCents: number },
+    { planName: string; endDate: IsoDate; paymentId: string | null },
     MembershipError
   >
 > {
-  if (input.amountPaidCents > input.priceCents) return err("OVERPAYMENT");
-
   const [member, plan] = await Promise.all([
     repository.findMemberSummary(memberId),
     repository.findPlanOption(input.planId),
@@ -135,26 +136,32 @@ export async function assignMembership(
     return err("OVERLAPS");
   }
 
-  await repository.insertMembership({
+  const { paymentId } = await repository.insertMembership({
     memberId,
     planId: plan.id,
     startDate: input.startDate,
     endDate,
     priceCents: input.priceCents,
-    initialPayment:
-      input.amountPaidCents > 0
-        ? {
-            amountCents: input.amountPaidCents,
-            method: input.method,
-            recordedById,
-          }
+    payment:
+      input.priceCents > 0
+        ? { amountCents: input.priceCents, method: input.method, recordedById }
         : undefined,
   });
-  return ok({
-    planName: plan.name,
-    endDate,
-    balanceCents: input.priceCents - input.amountPaidCents,
-  });
+  return ok({ planName: plan.name, endDate, paymentId });
+}
+
+/** Cancela una membresía (y anula su pago). `actorId`: el dueño que cancela. */
+export async function cancelMembership(
+  membershipId: string,
+  reason: string,
+  actorId: string,
+): Promise<Result<{ planName: string; memberId: string }, MembershipError>> {
+  const membership = await repository.findMembershipForCancel(membershipId);
+  if (!membership) return err("NOT_FOUND");
+  if (membership.cancelled) return err("ALREADY_CANCELLED");
+
+  await repository.markMembershipCancelled(membershipId, reason, actorId);
+  return ok({ planName: membership.planName, memberId: membership.memberId });
 }
 
 // ── Lista global (/memberships) ────────────────────────────────────────────

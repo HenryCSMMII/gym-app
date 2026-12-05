@@ -10,10 +10,14 @@ import { paymentMethodSchema } from "@/lib/payment-methods";
 
 export const memberIdSchema = z.cuid({ message: "Invalid member id" });
 
+export const membershipIdSchema = z.cuid({
+  message: "Invalid membership id",
+});
+
 /**
- * Formulario para asignar (o renovar) un plan a un miembro, con su pago
- * inicial: precio acordado (por defecto el del plan; admite descuento) y
- * cuánto paga ahora (de 0 al precio; lo que falte queda como saldo).
+ * Formulario para asignar (o renovar) un plan a un miembro. Se cobra el
+ * precio completo, por adelantado, con el método elegido. El precio es por
+ * defecto el del plan y admite descuento.
  */
 export const membershipFormSchema = z
   .object({
@@ -23,28 +27,32 @@ export const membershipFormSchema = z
       .trim()
       .refine(isIsoDate, { message: "Enter a valid start date" }),
     price: dollarsToCentsSchema(),
-    amountPaid: dollarsToCentsSchema(),
     method: paymentMethodSchema,
   })
-  .refine(({ price, amountPaid }) => amountPaid <= price, {
-    path: ["amountPaid"],
-    message: "Can't be more than the price.",
-  })
-  .transform(({ price, amountPaid, ...rest }) => ({
-    ...rest,
-    priceCents: price,
-    amountPaidCents: amountPaid,
-  }));
+  .transform(({ price, ...rest }) => ({ ...rest, priceCents: price }));
 
 export type MembershipFormField = keyof z.input<typeof membershipFormSchema>;
 
-/** { planId, startDate: "YYYY-MM-DD", priceCents, amountPaidCents, method } */
+/** { planId, startDate: "YYYY-MM-DD", priceCents, method } */
 export type MembershipInput = z.output<typeof membershipFormSchema>;
+
+/** Cancelación (solo el dueño): siempre con motivo. */
+export const cancelMembershipFormSchema = z.object({
+  reason: z
+    .string()
+    .trim()
+    .min(3, { error: "Explain why (at least 3 characters)." })
+    .max(200, { error: "Use at most 200 characters." }),
+});
+
+export type CancelMembershipFormField = keyof z.input<
+  typeof cancelMembershipFormSchema
+>;
 
 // ── Parámetros de la lista /memberships ────────────────────────────────────
 // ?view= &q= &page= &plan=<id>&plan=<id> &startFrom= &startTo= &endFrom= &endTo=
 // &minPrice= &maxPrice= (dólares, precio acordado) &sort= &dir=
-// view=balance: membresías con saldo pendiente.
+// view=cancelled: las canceladas (no aparecen en las demás vistas salvo "all").
 
 export const MEMBERSHIPS_PAGE_SIZE = 15;
 
@@ -53,7 +61,7 @@ export const membershipViews = [
   "active",
   "upcoming",
   "expired",
-  "balance",
+  "cancelled",
 ] as const;
 export type MembershipView = (typeof membershipViews)[number];
 

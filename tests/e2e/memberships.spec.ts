@@ -38,8 +38,7 @@ test.beforeAll(async () => {
 
 function membershipRows(page: Page) {
   return page
-    .getByRole("table")
-    .filter({ visible: true })
+    .getByRole("table", { name: "Memberships" })
     .getByRole("row")
     .filter({ hasText: "Monthly" });
 }
@@ -67,15 +66,12 @@ test.describe("Memberships", () => {
       ]);
       await expect(dialog.getByLabel("Start date")).toHaveValue(today);
       await expect(dialog.getByLabel("Price (USD)")).toHaveValue("35.00");
-      await expect(dialog.getByLabel("Paid now (USD)")).toHaveValue("35.00");
       await expect(
         dialog.getByText(`Ends on ${display(firstEnd)} (inclusive).`),
       ).toBeVisible();
 
-      // El pago acompaña al precio mientras no se edite a mano.
+      // Se cobra completo y por adelantado; el precio admite descuento.
       await dialog.getByLabel("Price (USD)").fill("30");
-      await expect(dialog.getByLabel("Paid now (USD)")).toHaveValue("30");
-      await expect(dialog.getByText("Paid in full.")).toBeVisible();
       await dialog.getByRole("button", { name: "Assign plan" }).click();
 
       await expect(

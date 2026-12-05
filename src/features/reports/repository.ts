@@ -5,7 +5,6 @@
  * reporte cruza datos de varias features, pero no importa su código (regla 2,
  * docs/adr/0002-feature-memberships.md). Los rangos son instantes [from, to).
  */
-import { type IsoDate, toIsoDate } from "@/lib/dates";
 import { db } from "@/lib/db";
 import type { PaymentMethod } from "@/lib/payment-methods";
 
@@ -30,7 +29,7 @@ export async function sumPaymentsByMethod(
   }));
 }
 
-/** Pagos anulados cuyo pago original cae en el rango. */
+/** Pagos anulados (membresías canceladas) cuyo pago cae en el rango. */
 export function countVoidedPayments(range: Range): Promise<number> {
   return db.payment.count({
     where: { paidAt: inRange(range), NOT: { voidedAt: null } },
@@ -42,8 +41,8 @@ export function countMembersJoined(range: Range): Promise<number> {
 }
 
 /**
- * Membresías vendidas en el rango y cuántas fueron renovaciones (el miembro
- * ya tenía una membresía anterior).
+ * Membresías vendidas en el rango (sin las canceladas) y cuántas fueron
+ * renovaciones (el miembro ya tenía una membresía anterior no cancelada).
  */
 export async function countMembershipsSold(
   range: Range,
@@ -53,10 +52,13 @@ export async function countMembershipsSold(
       COUNT(*) AS sold,
       COUNT(*) FILTER (WHERE EXISTS (
         SELECT 1 FROM "Membership" prev
-        WHERE prev."memberId" = m."memberId" AND prev."startDate" < m."startDate"
+        WHERE prev."memberId" = m."memberId"
+          AND prev."startDate" < m."startDate"
+          AND prev."cancelledAt" IS NULL
       )) AS renewals
     FROM "Membership" m
     WHERE m."createdAt" >= ${range.from} AND m."createdAt" < ${range.to}
+      AND m."cancelledAt" IS NULL
   `;
   return { sold: Number(row.sold), renewals: Number(row.renewals) };
 }
@@ -68,63 +70,6 @@ export async function findCheckInTimes(range: Range): Promise<Date[]> {
     select: { checkedInAt: true },
   });
   return rows.map((row) => row.checkedInAt);
-}
-
-/** Membresía con saldo pendiente (de cualquier fecha). */
-export type OutstandingBalance = {
-  membershipId: string;
-  memberId: string;
-  memberName: string;
-  planName: string;
-  startDate: IsoDate;
-  priceCents: number;
-  paidCents: number;
-  balanceCents: number;
-};
-
-export async function findOutstandingBalances(): Promise<OutstandingBalance[]> {
-  const rows = await db.$queryRaw<
-    {
-      membershipId: string;
-      memberId: string;
-      firstName: string;
-      lastName: string;
-      planName: string;
-      startDate: Date;
-      priceCents: number;
-      paidCents: bigint;
-    }[]
-  >`
-    SELECT
-      m."id" AS "membershipId",
-      m."memberId",
-      mem."firstName",
-      mem."lastName",
-      p."name" AS "planName",
-      m."startDate",
-      m."priceCents",
-      COALESCE(SUM(pay."amountCents") FILTER (WHERE pay."voidedAt" IS NULL), 0) AS "paidCents"
-    FROM "Membership" m
-    JOIN "Member" mem ON mem."id" = m."memberId"
-    JOIN "Plan" p ON p."id" = m."planId"
-    LEFT JOIN "Payment" pay ON pay."membershipId" = m."id"
-    GROUP BY m."id", mem."id", p."id"
-    HAVING m."priceCents" > COALESCE(SUM(pay."amountCents") FILTER (WHERE pay."voidedAt" IS NULL), 0)
-    ORDER BY m."startDate" ASC, m."id" ASC
-  `;
-  return rows.map((row) => {
-    const paidCents = Number(row.paidCents);
-    return {
-      membershipId: row.membershipId,
-      memberId: row.memberId,
-      memberName: `${row.firstName} ${row.lastName}`,
-      planName: row.planName,
-      startDate: toIsoDate(row.startDate),
-      priceCents: row.priceCents,
-      paidCents,
-      balanceCents: row.priceCents - paidCents,
-    };
-  });
 }
 
 // ── Exportaciones (filas completas para CSV) ───────────────────────────────
@@ -151,12 +96,11 @@ export function findMembershipsForExport(range?: Range) {
       endDate: true,
       priceCents: true,
       createdAt: true,
+      cancelledAt: true,
+      cancelReason: true,
       plan: { select: { name: true } },
       member: { select: { firstName: true, lastName: true, email: true } },
-      payments: {
-        where: { voidedAt: null },
-        select: { amountCents: true },
-      },
+      payment: { select: { method: true } },
     },
     orderBy: [{ createdAt: "asc" }, { id: "asc" }],
   });

@@ -85,7 +85,7 @@ export async function PaymentReceipt({
           >
             <p className="font-semibold tracking-wide">VOID</p>
             <p>
-              Voided
+              The membership was cancelled and this payment voided
               {receipt.voidedByName ? ` by ${receipt.voidedByName}` : ""}
               {receipt.voidedAt
                 ? ` on ${formatDayInTimeZone(receipt.voidedAt, env.APP_TIME_ZONE)}`
@@ -107,9 +107,6 @@ export async function PaymentReceipt({
             {formatDate(fromIsoDate(receipt.membership.startDate))} –{" "}
             {formatDate(fromIsoDate(receipt.membership.endDate))}
           </Row>
-          <Row label="Membership price">
-            {formatCents(receipt.membership.priceCents)}
-          </Row>
           <Row label="Payment method">
             {paymentMethodLabels[receipt.method]}
           </Row>
@@ -130,10 +127,8 @@ export async function PaymentReceipt({
           </span>
         </div>
         {!voided && (
-          <p className="mt-1 text-right text-muted-foreground tabular-nums">
-            {receipt.balanceAfterCents > 0
-              ? `Balance due after this payment: ${formatCents(receipt.balanceAfterCents)}`
-              : "Membership paid in full"}
+          <p className="mt-1 text-right text-muted-foreground">
+            Membership paid in full, in advance.
           </p>
         )}
       </article>

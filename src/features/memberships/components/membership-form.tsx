@@ -49,23 +49,28 @@ export function MembershipForm({
   const initialPlan =
     plans.find((plan) => plan.id === defaults.planId) ?? plans[0];
 
-  // Campos controlados: al cambiar de plan se propone su precio; lo que se
-  // paga ahora sigue al precio hasta que se edite a mano; la fecha de fin y
-  // el saldo se calculan en vivo.
+  // Campos controlados: al cambiar de plan se propone su precio, y la fecha
+  // de fin se calcula en vivo.
   const [planId, setPlanId] = useState(initialPlan?.id ?? "");
   const [startDate, setStartDate] = useState(defaults.startDate);
-  const initialPrice = initialPlan
-    ? centsToDecimalString(initialPlan.priceCents)
-    : "";
-  const [price, setPrice] = useState(initialPrice);
-  const [amountPaid, setAmountPaid] = useState(initialPrice);
-  const [amountEdited, setAmountEdited] = useState(false);
+  const [price, setPrice] = useState(
+    initialPlan ? centsToDecimalString(initialPlan.priceCents) : "",
+  );
 
   const [state, formAction, pending] = useActionState(
     async (prev: MembershipFormState, formData: FormData) => {
       const next = await assignMembershipAction(memberId, prev, formData);
       if (next.status === "success") {
-        toast.success(next.message);
+        toast.success(next.message, {
+          action: next.paymentId ? (
+            <Link
+              href={`/payments/${next.paymentId}/receipt`}
+              className="font-medium underline underline-offset-4"
+            >
+              View receipt
+            </Link>
+          ) : undefined,
+        });
         onSuccess();
       }
       return next;
@@ -93,18 +98,11 @@ export function MembershipForm({
   const errorsOf = (field: MembershipFormField) =>
     state.fieldErrors?.[field]?.map((message) => ({ message }));
 
-  function onPriceChange(value: string) {
-    setPrice(value);
-    if (!amountEdited) setAmountPaid(value);
-  }
-
   function onPlanChange(id: string) {
     setPlanId(id);
     const plan = plans.find((p) => p.id === id);
-    if (plan) onPriceChange(centsToDecimalString(plan.priceCents));
+    if (plan) setPrice(centsToDecimalString(plan.priceCents));
   }
-
-  const balanceCents = balancePreview(price, amountPaid);
 
   return (
     <form action={formAction} noValidate>
@@ -152,50 +150,22 @@ export function MembershipForm({
           <FieldError errors={errorsOf("startDate")} />
         </Field>
 
-        <div className="grid gap-4 sm:grid-cols-2">
-          <Field data-invalid={!!errorsOf("price")}>
-            <FieldLabel htmlFor="membership-price">Price (USD)</FieldLabel>
-            <Input
-              id="membership-price"
-              name="price"
-              inputMode="decimal"
-              value={price}
-              onChange={(event) => onPriceChange(event.target.value)}
-              aria-invalid={!!errorsOf("price")}
-            />
-            <FieldDescription>
-              Defaults to the plan price. Adjust it for discounts.
-            </FieldDescription>
-            <FieldError errors={errorsOf("price")} />
-          </Field>
-
-          <Field data-invalid={!!errorsOf("amountPaid")}>
-            <FieldLabel htmlFor="membership-amount-paid">
-              Paid now (USD)
-            </FieldLabel>
-            <Input
-              id="membership-amount-paid"
-              name="amountPaid"
-              inputMode="decimal"
-              value={amountPaid}
-              onChange={(event) => {
-                setAmountEdited(true);
-                setAmountPaid(event.target.value);
-              }}
-              aria-invalid={!!errorsOf("amountPaid")}
-            />
-            <FieldDescription aria-live="polite">
-              {balanceCents === null
-                ? "Enter 0 if they'll pay later."
-                : balanceCents < 0
-                  ? "That's more than the price."
-                  : balanceCents > 0
-                    ? `Balance due: ${formatCents(balanceCents)}`
-                    : "Paid in full."}
-            </FieldDescription>
-            <FieldError errors={errorsOf("amountPaid")} />
-          </Field>
-        </div>
+        <Field data-invalid={!!errorsOf("price")}>
+          <FieldLabel htmlFor="membership-price">Price (USD)</FieldLabel>
+          <Input
+            id="membership-price"
+            name="price"
+            inputMode="decimal"
+            value={price}
+            onChange={(event) => setPrice(event.target.value)}
+            aria-invalid={!!errorsOf("price")}
+          />
+          <FieldDescription>
+            Paid in full, upfront. Defaults to the plan price; adjust it for
+            discounts.
+          </FieldDescription>
+          <FieldError errors={errorsOf("price")} />
+        </Field>
 
         <Field data-invalid={!!errorsOf("method")}>
           <FieldLabel htmlFor="membership-method">Payment method</FieldLabel>
@@ -225,13 +195,4 @@ export function MembershipForm({
       </DialogFooter>
     </form>
   );
-}
-
-const AMOUNT = /^\d{1,6}(\.\d{1,2})?$/;
-
-/** Saldo que quedaría (en centavos), o null si algún monto no es válido aún. */
-function balancePreview(price: string, paid: string): number | null {
-  if (!AMOUNT.test(price.trim()) || !AMOUNT.test(paid.trim())) return null;
-  const toCents = (value: string) => Math.round(Number(value.trim()) * 100);
-  return toCents(price) - toCents(paid);
 }

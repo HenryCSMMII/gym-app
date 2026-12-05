@@ -6,23 +6,26 @@
  * - Fechas inclusive: un plan de N días que empieza el día S termina el día
  *   S + N - 1 (30 días desde el 1 de enero → hasta el 30 de enero).
  * - Estado (calculado, no se guarda): UPCOMING (aún no empieza), ACTIVE,
- *   EXPIRING (vigente y termina dentro de 7 días o menos) o EXPIRED.
+ *   EXPIRING (vigente y termina dentro de 7 días o menos), EXPIRED o
+ *   CANCELLED (la canceló el dueño; manda sobre las fechas).
  */
 import { addDays, daysBetween, type IsoDate } from "@/lib/dates";
 
 export const EXPIRING_SOON_DAYS = 7;
 
-export type MembershipStatus = "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED";
+export type MembershipStatus =
+  "UPCOMING" | "ACTIVE" | "EXPIRING" | "EXPIRED" | "CANCELLED";
 
 export function endDateFor(startDate: IsoDate, durationDays: number): IsoDate {
   return addDays(startDate, durationDays - 1);
 }
 
 export function membershipStatus(
-  membership: { startDate: IsoDate; endDate: IsoDate },
+  membership: { startDate: IsoDate; endDate: IsoDate; cancelled?: boolean },
   today: IsoDate,
 ): { status: MembershipStatus; daysLeft: number } {
   const daysLeft = daysBetween(today, membership.endDate);
+  if (membership.cancelled) return { status: "CANCELLED", daysLeft };
   if (daysBetween(today, membership.startDate) > 0) {
     return { status: "UPCOMING", daysLeft };
   }

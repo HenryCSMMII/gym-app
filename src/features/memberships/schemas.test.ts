@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { fieldErrorsOf } from "@/lib/action-state";
 
 import {
+  cancelMembershipFormSchema,
   type MembershipFormField,
   membershipFormSchema,
   membershipsQuerySchema,
@@ -15,7 +16,6 @@ const valid = {
   planId,
   startDate: "2026-12-04",
   price: "30",
-  amountPaid: "30",
   method: "CASH",
 };
 
@@ -25,31 +25,19 @@ function fieldErrors(values: Record<string, string>) {
 }
 
 describe("membershipFormSchema", () => {
-  it("convierte precio y pago inicial a centavos", () => {
-    expect(
-      membershipFormSchema.parse({ ...valid, amountPaid: "12.50" }),
-    ).toEqual({
+  it("convierte el precio a centavos y conserva el método", () => {
+    expect(membershipFormSchema.parse(valid)).toEqual({
       planId,
       startDate: "2026-12-04",
       priceCents: 3000,
-      amountPaidCents: 1250,
       method: "CASH",
     });
   });
 
-  it("acepta precio 0 (cortesía) y no pagar nada ahora", () => {
+  it("acepta precio 0 (cortesía)", () => {
     expect(
-      membershipFormSchema.parse({ ...valid, price: "0", amountPaid: "0" }),
-    ).toMatchObject({ priceCents: 0, amountPaidCents: 0 });
-    expect(
-      membershipFormSchema.parse({ ...valid, amountPaid: "0" }),
-    ).toMatchObject({ priceCents: 3000, amountPaidCents: 0 });
-  });
-
-  it("no permite pagar más que el precio", () => {
-    expect(fieldErrors({ ...valid, amountPaid: "30.01" }).amountPaid).toEqual([
-      "Can't be more than the price.",
-    ]);
+      membershipFormSchema.parse({ ...valid, price: "0" }).priceCents,
+    ).toBe(0);
   });
 
   it("exige un método de pago conocido", () => {
@@ -73,11 +61,19 @@ describe("membershipFormSchema", () => {
     },
   );
 
-  it.each(["-5", "abc", "10.999"])("rechaza el monto %j", (amount) => {
-    expect(fieldErrors({ ...valid, price: amount }).price).toBeDefined();
+  it.each(["-5", "abc", "10.999"])("rechaza el precio %j", (price) => {
+    expect(fieldErrors({ ...valid, price }).price).toBeDefined();
+  });
+});
+
+describe("cancelMembershipFormSchema", () => {
+  it("exige un motivo y lo recorta", () => {
+    expect(cancelMembershipFormSchema.safeParse({ reason: "ok" }).success).toBe(
+      false,
+    );
     expect(
-      fieldErrors({ ...valid, amountPaid: amount }).amountPaid,
-    ).toBeDefined();
+      cancelMembershipFormSchema.parse({ reason: " Wrong method " }),
+    ).toEqual({ reason: "Wrong method" });
   });
 });
 

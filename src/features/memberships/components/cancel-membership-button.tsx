@@ -16,20 +16,23 @@ import {
 import { Field, FieldError, FieldLabel } from "@/components/ui/field";
 import { Input } from "@/components/ui/input";
 
-import { voidPaymentAction, type VoidPaymentFormState } from "../actions";
+import {
+  cancelMembershipAction,
+  type CancelMembershipFormState,
+} from "../actions";
 
-const initialState: VoidPaymentFormState = { status: "idle" };
+const initialState: CancelMembershipFormState = { status: "idle" };
 
-function VoidPaymentForm({
-  paymentId,
+function CancelMembershipForm({
+  membershipId,
   onSuccess,
 }: {
-  paymentId: string;
+  membershipId: string;
   onSuccess: () => void;
 }) {
   const [state, formAction, pending] = useActionState(
-    async (prev: VoidPaymentFormState, formData: FormData) => {
-      const next = await voidPaymentAction(paymentId, prev, formData);
+    async (prev: CancelMembershipFormState, formData: FormData) => {
+      const next = await cancelMembershipAction(membershipId, prev, formData);
       if (next.status === "success") {
         toast.success(next.message);
         onSuccess();
@@ -48,12 +51,12 @@ function VoidPaymentForm({
         </p>
       )}
       <Field data-invalid={!!errors}>
-        <FieldLabel htmlFor="void-reason">Reason</FieldLabel>
+        <FieldLabel htmlFor="cancel-reason">Reason</FieldLabel>
         <Input
-          id="void-reason"
+          id="cancel-reason"
           name="reason"
           defaultValue={state.values?.reason ?? ""}
-          placeholder="e.g. Recorded twice by mistake"
+          placeholder="e.g. Wrong payment method recorded"
           aria-invalid={!!errors}
           autoFocus
         />
@@ -61,10 +64,10 @@ function VoidPaymentForm({
       </Field>
       <DialogFooter className="mt-6">
         <DialogClose render={<Button variant="outline" type="button" />}>
-          Cancel
+          Keep membership
         </DialogClose>
         <Button type="submit" variant="destructive" disabled={pending}>
-          {pending ? "Voiding…" : "Void payment"}
+          {pending ? "Cancelling…" : "Cancel membership"}
         </Button>
       </DialogFooter>
     </form>
@@ -72,15 +75,17 @@ function VoidPaymentForm({
 }
 
 /**
- * "Void" de un pago (solo el dueño). El pago no se borra: deja de contar para
- * el saldo y su recibo queda marcado como anulado.
+ * "Cancel" de una membresía (solo el dueño). No se borra: queda en el
+ * historial como cancelada, su pago se anula (recibo VOID) y se puede volver
+ * a asignar con los datos correctos.
  */
-export function VoidPaymentButton({
-  paymentId,
-  receiptNumber,
+export function CancelMembershipButton({
+  membershipId,
+  label,
 }: {
-  paymentId: string;
-  receiptNumber: number;
+  membershipId: string;
+  /** "Monthly · Dec 1 – Dec 30" */
+  label: string;
 }) {
   const [open, setOpen] = useState(false);
 
@@ -91,21 +96,22 @@ export function VoidPaymentButton({
         variant="ghost"
         className="text-destructive"
         onClick={() => setOpen(true)}
-        aria-label={`Void receipt #${receiptNumber}`}
+        aria-label={`Cancel ${label}`}
       >
-        Void
+        Cancel
       </Button>
       <Dialog open={open} onOpenChange={setOpen}>
         <DialogContent>
           <DialogHeader>
-            <DialogTitle>Void receipt #{receiptNumber}?</DialogTitle>
+            <DialogTitle>Cancel this membership?</DialogTitle>
             <DialogDescription>
-              The payment stops counting toward the balance and its receipt is
-              marked as void. It is not deleted.
+              {label}. Use this when it was recorded by mistake: the membership
+              stays in the history as cancelled, its payment is voided, and you
+              can assign it again with the right details.
             </DialogDescription>
           </DialogHeader>
-          <VoidPaymentForm
-            paymentId={paymentId}
+          <CancelMembershipForm
+            membershipId={membershipId}
             onSuccess={() => setOpen(false)}
           />
         </DialogContent>

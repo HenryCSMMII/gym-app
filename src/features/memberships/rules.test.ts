@@ -48,6 +48,15 @@ describe("membershipStatus", () => {
       daysLeft: -1,
     });
   });
+
+  it("CANCELLED manda sobre las fechas", () => {
+    expect(
+      membershipStatus(
+        { startDate: "2026-11-24", endDate: "2026-12-23", cancelled: true },
+        today,
+      ).status,
+    ).toBe("CANCELLED");
+  });
 });
 
 describe("suggestedStartDate", () => {

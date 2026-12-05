@@ -7,7 +7,6 @@ import {
   insertCheckIn,
   insertMember,
   insertMembership,
-  insertPayment,
   insertPlan,
   resetDatabase,
 } from "./db";
@@ -25,37 +24,38 @@ test.beforeAll(async () => {
     priceCents: 3500,
     durationDays: 30,
   });
-  const membership = (memberId: string, paidCents?: number) =>
+  const membership = (
+    memberId: string,
+    method: "CASH" | "CARD",
+    cancelReason?: string,
+  ) =>
     insertMembership({
       memberId,
       planId: monthly,
       startDate: today,
       endDate: addDays(today, 29),
       priceCents: 3500,
-      paidCents,
+      method,
+      cancelReason,
     });
 
-  // Ana pagó todo en efectivo y vino hoy.
+  // Ana pagó en efectivo y vino hoy.
   const ana = await insertMember({
     firstName: "Ana",
-    lastName: "Paid",
+    lastName: "Cash",
     email: "ana@example.com",
   });
-  await membership(ana);
+  await membership(ana, "CASH");
   await insertCheckIn(ana);
 
-  // Bruno pagó $10 con tarjeta: debe $25.
+  // Bruno: primero se registró mal (cancelada, pago anulado) y luego con tarjeta.
   const bruno = await insertMember({
     firstName: "Bruno",
-    lastName: "Owes",
+    lastName: "Card",
     email: "bruno@example.com",
   });
-  const brunoMembership = await membership(bruno, 0);
-  await insertPayment({
-    membershipId: brunoMembership,
-    amountCents: 1000,
-    method: "CARD",
-  });
+  await membership(bruno, "CASH", "Wrong payment method");
+  await membership(bruno, "CARD");
 });
 
 test.describe("Reports", () => {
@@ -72,7 +72,9 @@ test.describe("Reports", () => {
     ).toBeVisible();
 
     const summary = page.getByRole("region", { name: "Month summary" });
-    await expect(summary).toContainText("Collected$45.00");
+    // La cancelada no cuenta: ni en lo cobrado ni en lo vendido.
+    await expect(summary).toContainText("Collected$70.00");
+    await expect(summary).toContainText("1 cancelled membership not counted");
     await expect(summary).toContainText("New members2");
     await expect(summary).toContainText("Memberships sold2");
     await expect(summary).toContainText("Check-ins1");
@@ -84,14 +86,9 @@ test.describe("Reports", () => {
       "$35.00",
     );
     await expect(byMethod.getByRole("row", { name: /^Card/ })).toContainText(
-      "$10.00",
+      "$35.00",
     );
-
-    const balances = page.getByRole("table", { name: "Outstanding balances" });
-    await expect(
-      balances.getByRole("row", { name: /Bruno Owes/ }),
-    ).toContainText("$25.00");
-    await expect(balances).not.toContainText("Ana Paid");
+    await expect(page.getByText(/balance/i)).toHaveCount(0);
   });
 
   test("navega al mes anterior y vuelve", async ({ page }) => {
@@ -125,10 +122,14 @@ test.describe("Reports", () => {
     expect(lines[0]).toBe(
       "Receipt,Date,Time,Member,Email,Plan,Method,Amount,Status,Void reason,Recorded by,Note",
     );
-    expect(lines).toHaveLength(3);
-    expect(csv).toContain("Ana Paid,ana@example.com,Monthly,Cash,35.00,Valid");
+    // 3 pagos: el anulado también se exporta, marcado como Void.
+    expect(lines).toHaveLength(4);
+    expect(csv).toContain("Ana Cash,ana@example.com,Monthly,Cash,35.00,Valid");
     expect(csv).toContain(
-      "Bruno Owes,bruno@example.com,Monthly,Card,10.00,Valid",
+      "Bruno Card,bruno@example.com,Monthly,Cash,35.00,Void,Wrong payment method",
+    );
+    expect(csv).toContain(
+      "Bruno Card,bruno@example.com,Monthly,Card,35.00,Valid",
     );
   });
 
@@ -151,7 +152,7 @@ test.describe("Reports", () => {
     const members = await page.request.get("/api/export/members");
     expect(members.status()).toBe(200);
     expect(members.headers()["content-type"]).toContain("text/csv");
-    expect(await members.text()).toContain("Bruno,Owes,bruno@example.com");
+    expect(await members.text()).toContain("Bruno,Card,bruno@example.com");
   });
 
   test("recepción también ve los reportes", async ({ browser }) => {
@@ -163,7 +164,7 @@ test.describe("Reports", () => {
     await page.goto("/reports");
     await expect(
       page.getByRole("region", { name: "Month summary" }),
-    ).toContainText("Collected$45.00");
+    ).toContainText("Collected$70.00");
     await context.close();
   });
 });

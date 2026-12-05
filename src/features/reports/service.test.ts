@@ -17,7 +17,6 @@ vi.mock("./repository", () => ({
   countMembersJoined: vi.fn(),
   countMembershipsSold: vi.fn(),
   findCheckInTimes: vi.fn(),
-  findOutstandingBalances: vi.fn(),
   findMembersForExport: vi.fn(),
   findMembershipsForExport: vi.fn(),
   findPaymentsForExport: vi.fn(),

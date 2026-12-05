@@ -52,47 +52,67 @@ const today = todayInTimeZone(timeZone);
 
 type PlanRef = { id: string; durationDays: number; priceCents: number };
 
-/** Quién cobra en los datos de prueba (lo completa main con los usuarios). */
+/** Quién cobra y quién cancela en los datos de prueba (los completa main). */
 const cashier = { id: "" };
+const owner = { id: "" };
 
 /**
  * Membresía de prueba: empieza `startOffset` días desde hoy (fin inclusive)
- * y se cobra ese día. `paidCents` menor al precio deja saldo pendiente.
+ * y se cobra completa ese día. Con `cancelReason`, el dueño la canceló
+ * (su pago queda anulado).
  */
 function membership(
   plan: PlanRef,
   startOffset: number,
   {
     priceCents = plan.priceCents,
-    paidCents = priceCents,
     method = PaymentMethod.CARD,
-  }: { priceCents?: number; paidCents?: number; method?: PaymentMethod } = {},
+    cancelReason,
+  }: {
+    priceCents?: number;
+    method?: PaymentMethod;
+    cancelReason?: string;
+  } = {},
 ) {
   const startDate = addDays(today, startOffset);
   // Se "vendió" (y cobró) a media mañana del día que empezó.
   const soldAt = new Date(
     startOfDayInTimeZone(startDate, timeZone).getTime() + 10 * 3_600_000,
   );
+  // Si se canceló, fue un rato después de venderla.
+  const cancelledAt = cancelReason
+    ? new Date(soldAt.getTime() + 15 * 60_000)
+    : undefined;
+  const cancellation = cancelReason
+    ? { cancelledAt, cancelReason, cancelledById: owner.id }
+    : {};
   return {
     planId: plan.id,
     startDate: fromIsoDate(startDate),
     endDate: fromIsoDate(addDays(startDate, plan.durationDays - 1)),
     priceCents,
     createdAt: soldAt,
-    payments: {
-      create:
-        paidCents > 0
-          ? [
-              {
-                amountCents: paidCents,
-                method,
-                paidAt: soldAt,
-                createdAt: soldAt,
-                recordedById: cashier.id,
-              },
-            ]
-          : [],
-    },
+    ...cancellation,
+    ...(priceCents > 0
+      ? {
+          payment: {
+            create: {
+              amountCents: priceCents,
+              method,
+              paidAt: soldAt,
+              createdAt: soldAt,
+              recordedById: cashier.id,
+              ...(cancelReason
+                ? {
+                    voidedAt: cancelledAt,
+                    voidReason: cancelReason,
+                    voidedById: owner.id,
+                  }
+                : {}),
+            },
+          },
+        }
+      : {}),
   };
 }
 
@@ -104,6 +124,11 @@ async function main() {
     select: { id: true },
   });
   cashier.id = staff.id;
+  const ownerUser = await prisma.user.findUniqueOrThrow({
+    where: { email: DEMO_USERS[0].email },
+    select: { id: true },
+  });
+  owner.id = ownerUser.id;
 
   await prisma.$transaction(async (tx) => {
     // Orden inverso a las relaciones (Restrict impide borrar padres con hijos).
@@ -145,12 +170,14 @@ async function main() {
         lastName: "Rojas",
         email: "mateo.rojas@example.com",
         phone: "+51 912 345 678",
-        // Pagó una parte: le quedan $15 de saldo.
+        // Primero se le cobró con el método equivocado: el dueño canceló esa
+        // membresía y se volvió a asignar bien.
         memberships: [
           membership(monthly, -10, {
-            paidCents: 2000,
-            method: PaymentMethod.CASH,
+            method: PaymentMethod.CARD,
+            cancelReason: "Wrong payment method recorded",
           }),
+          membership(monthly, -10, { method: PaymentMethod.CASH }),
         ],
       },
       {
@@ -167,10 +194,9 @@ async function main() {
         lastName: "Castillo",
         email: "diego.castillo@example.com",
         phone: "+51 945 112 233",
-        // La renovación aún no la pagó (todo el precio es saldo).
         memberships: [
           membership(monthly, -57),
-          membership(monthly, -27, { paidCents: 0 }),
+          membership(monthly, -27, { method: PaymentMethod.CASH }),
         ],
       },
       {
@@ -198,7 +224,12 @@ async function main() {
           memberships: { create: memberships },
           // Visitas de las últimas 3 semanas (los activos), sin incluir hoy.
           checkIns: {
-            create: isActive ? demoVisits(index, memberships) : [],
+            create: isActive
+              ? demoVisits(
+                  index,
+                  memberships.filter((m) => !("cancelReason" in m)),
+                )
+              : [],
           },
         },
       });

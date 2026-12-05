@@ -192,12 +192,18 @@ test.describe("Members", () => {
     await expect(
       page.getByText("1 membership, most recent first."),
     ).toBeVisible();
-    await expect(page.getByRole("cell", { name: "Monthly" })).toBeVisible();
+    const memberships = page.getByRole("table", { name: "Memberships" });
     await expect(
-      page.getByRole("cell", { name: "Jan 1, 2026 – Jan 30, 2026" }),
+      memberships.getByRole("cell", { name: "Monthly", exact: true }),
     ).toBeVisible();
     await expect(
-      page.getByRole("row", { name: /Jan 1, 2026 – Jan 30, 2026/ }),
+      memberships.getByRole("cell", {
+        name: "Jan 1, 2026 – Jan 30, 2026",
+        exact: true,
+      }),
+    ).toBeVisible();
+    await expect(
+      memberships.getByRole("row", { name: /Jan 1, 2026 – Jan 30, 2026/ }),
     ).toContainText("$35.00");
 
     await page

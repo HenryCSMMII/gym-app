@@ -1,6 +1,6 @@
 # ADR 0005: Pagos con saldo y recibos, asistencia y reportes
 
-- **Estado:** Aceptado
+- **Estado:** Aceptado. La parte de **Pagos** (saldos, cuotas y anulación de pagos sueltos) fue reemplazada por el [ADR 0006](0006-pago-unico-por-adelantado.md): ahora se paga completo y por adelantado, y los errores se corrigen cancelando la membresía.
 - **Fecha:** 2026-12-05
 
 ## Contexto

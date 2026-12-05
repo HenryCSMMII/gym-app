@@ -1,4 +1,5 @@
 import {
+  BanIcon,
   CalendarClockIcon,
   CircleCheckIcon,
   HistoryIcon,
@@ -55,6 +56,14 @@ export const statusStyles: Record<
     tintClass: "bg-status-expired/8",
     borderClass: "border-status-expired/50",
   },
+  // Sin color de estado: gris neutro (no compite con los 4 validados).
+  CANCELLED: {
+    icon: BanIcon,
+    iconClass: "text-muted-foreground",
+    stripeClass: "border-l-muted-foreground/40",
+    tintClass: "bg-muted/60",
+    borderClass: "border-border",
+  },
 };
 
 export function statusLabel(status: MembershipStatus, daysLeft: number) {
@@ -69,5 +78,7 @@ export function statusLabel(status: MembershipStatus, daysLeft: number) {
       return "Upcoming";
     case "EXPIRED":
       return "Expired";
+    case "CANCELLED":
+      return "Cancelled";
   }
 }

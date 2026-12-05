@@ -1,9 +1,9 @@
 /**
- * CAPA: repository. Único acceso a la base de datos de la feature payments.
- * Sin reglas de negocio: solo lee y escribe.
+ * CAPA: repository. Lectura de pagos (historial y recibos). Sin escrituras:
+ * el pago se crea al asignar la membresía y se anula al cancelarla, ambos en
+ * la feature memberships. Ver docs/adr/0006-pago-unico-por-adelantado.md.
  *
  * Lee también Membership, Member, Plan y User (solo los campos necesarios).
- * Ver docs/adr/0005-pagos-saldos-asistencia.md.
  */
 import { type IsoDate, toIsoDate } from "@/lib/dates";
 import { db } from "@/lib/db";
@@ -21,19 +21,7 @@ export type PaymentRow = {
   recordedByName: string | null;
   voidedAt: Date | null;
   voidReason: string | null;
-};
-
-/** Una membresía con sus pagos y su saldo. */
-export type MembershipPayments = {
-  membershipId: string;
-  planName: string;
-  startDate: IsoDate;
-  endDate: IsoDate;
-  priceCents: number;
-  paidCents: number;
-  balanceCents: number;
-  /** Del más reciente al más antiguo (incluye los anulados). */
-  payments: PaymentRow[];
+  membership: { planName: string; startDate: IsoDate; endDate: IsoDate };
 };
 
 const paymentSelect = {
@@ -46,12 +34,16 @@ const paymentSelect = {
   voidedAt: true,
   voidReason: true,
   recordedBy: { select: { name: true } },
+  membership: {
+    select: {
+      startDate: true,
+      endDate: true,
+      plan: { select: { name: true } },
+    },
+  },
 } as const;
 
-function toPaymentRow({
-  recordedBy,
-  ...row
-}: {
+type PaymentSelected = {
   id: string;
   receiptNumber: number;
   amountCents: number;
@@ -61,128 +53,41 @@ function toPaymentRow({
   voidedAt: Date | null;
   voidReason: string | null;
   recordedBy: { name: string } | null;
-}): PaymentRow {
-  return { ...row, recordedByName: recordedBy?.name ?? null };
-}
+  membership: { startDate: Date; endDate: Date; plan: { name: string } };
+};
 
-/** Lo pagado: suma de los pagos no anulados. */
-function sumValid(payments: { amountCents: number; voidedAt: Date | null }[]) {
-  return payments
-    .filter((payment) => payment.voidedAt === null)
-    .reduce((sum, payment) => sum + payment.amountCents, 0);
-}
-
-/** Membresías del miembro (más reciente primero) con sus pagos y saldo. */
-export async function findPaymentsByMemberId(
-  memberId: string,
-): Promise<MembershipPayments[] | null> {
-  const member = await db.member.findUnique({
-    where: { id: memberId },
-    select: {
-      memberships: {
-        select: {
-          id: true,
-          startDate: true,
-          endDate: true,
-          priceCents: true,
-          plan: { select: { name: true } },
-          payments: {
-            select: paymentSelect,
-            orderBy: [{ paidAt: "desc" }, { receiptNumber: "desc" }],
-          },
-        },
-        orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
-      },
-    },
-  });
-  if (!member) return null;
-
-  return member.memberships.map((membership) => {
-    const paidCents = sumValid(membership.payments);
-    return {
-      membershipId: membership.id,
+function toPaymentRow({
+  recordedBy,
+  membership,
+  ...row
+}: PaymentSelected): PaymentRow {
+  return {
+    ...row,
+    recordedByName: recordedBy?.name ?? null,
+    membership: {
       planName: membership.plan.name,
       startDate: toIsoDate(membership.startDate),
       endDate: toIsoDate(membership.endDate),
-      priceCents: membership.priceCents,
-      paidCents,
-      balanceCents: membership.priceCents - paidCents,
-      payments: membership.payments.map(toPaymentRow),
-    };
-  });
-}
-
-/** Precio y lo pagado de una membresía (para validar un cobro). */
-export async function findMembershipBalance(
-  membershipId: string,
-): Promise<{ priceCents: number; paidCents: number } | null> {
-  const membership = await db.membership.findUnique({
-    where: { id: membershipId },
-    select: {
-      priceCents: true,
-      payments: { select: { amountCents: true, voidedAt: true } },
     },
-  });
-  return membership
-    ? {
-        priceCents: membership.priceCents,
-        paidCents: sumValid(membership.payments),
-      }
-    : null;
+  };
 }
 
-export async function insertPayment(data: {
-  membershipId: string;
-  amountCents: number;
-  method: PaymentMethod;
-  note?: string;
-  recordedById: string;
-}): Promise<{ id: string; receiptNumber: number }> {
-  return db.payment.create({
-    data,
-    select: { id: true, receiptNumber: true },
+/** Pagos de un miembro, del más reciente al más antiguo (incluye anulados). */
+export async function findPaymentsByMemberId(
+  memberId: string,
+): Promise<PaymentRow[]> {
+  const rows = await db.payment.findMany({
+    where: { membership: { memberId } },
+    select: paymentSelect,
+    orderBy: [{ paidAt: "desc" }, { receiptNumber: "desc" }],
   });
-}
-
-export async function findPaymentStatus(
-  paymentId: string,
-): Promise<{ id: string; receiptNumber: number; voided: boolean } | null> {
-  const payment = await db.payment.findUnique({
-    where: { id: paymentId },
-    select: { id: true, receiptNumber: true, voidedAt: true },
-  });
-  return payment
-    ? {
-        id: payment.id,
-        receiptNumber: payment.receiptNumber,
-        voided: payment.voidedAt !== null,
-      }
-    : null;
-}
-
-export async function markPaymentVoided(
-  paymentId: string,
-  reason: string,
-  voidedById: string,
-): Promise<void> {
-  await db.payment.update({
-    where: { id: paymentId },
-    data: { voidedAt: new Date(), voidReason: reason, voidedById },
-  });
+  return rows.map(toPaymentRow);
 }
 
 /** Todo lo que muestra un recibo. */
 export type Receipt = PaymentRow & {
   voidedByName: string | null;
   member: { id: string; name: string; email: string };
-  membership: {
-    planName: string;
-    startDate: IsoDate;
-    endDate: IsoDate;
-    priceCents: number;
-  };
-  /** Saldo de la membresía justo después de este pago (por número de recibo). */
-  balanceAfterCents: number;
 };
 
 export async function findReceipt(paymentId: string): Promise<Receipt | null> {
@@ -193,15 +98,9 @@ export async function findReceipt(paymentId: string): Promise<Receipt | null> {
       voidedBy: { select: { name: true } },
       membership: {
         select: {
-          startDate: true,
-          endDate: true,
-          priceCents: true,
-          plan: { select: { name: true } },
+          ...paymentSelect.membership.select,
           member: {
             select: { id: true, firstName: true, lastName: true, email: true },
-          },
-          payments: {
-            select: { receiptNumber: true, amountCents: true, voidedAt: true },
           },
         },
       },
@@ -209,26 +108,15 @@ export async function findReceipt(paymentId: string): Promise<Receipt | null> {
   });
   if (!payment) return null;
 
-  const { membership, voidedBy, ...row } = payment;
-  const paidUpToThis = sumValid(
-    membership.payments.filter(
-      (other) => other.receiptNumber <= payment.receiptNumber,
-    ),
-  );
+  const { voidedBy, ...row } = payment;
+  const { member } = payment.membership;
   return {
     ...toPaymentRow(row),
     voidedByName: voidedBy?.name ?? null,
     member: {
-      id: membership.member.id,
-      name: `${membership.member.firstName} ${membership.member.lastName}`,
-      email: membership.member.email,
+      id: member.id,
+      name: `${member.firstName} ${member.lastName}`,
+      email: member.email,
     },
-    membership: {
-      planName: membership.plan.name,
-      startDate: toIsoDate(membership.startDate),
-      endDate: toIsoDate(membership.endDate),
-      priceCents: membership.priceCents,
-    },
-    balanceAfterCents: membership.priceCents - paidUpToThis,
   };
 }

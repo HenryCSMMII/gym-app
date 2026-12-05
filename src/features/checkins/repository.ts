@@ -8,11 +8,18 @@
 import { fromIsoDate, type IsoDate, toIsoDate } from "@/lib/dates";
 import { db } from "@/lib/db";
 
-/** Membresía vigente en `today` (si hay varias, la que termina más tarde). */
+/**
+ * Membresía vigente en `today` (si hay varias, la que termina más tarde).
+ * Las canceladas no cuentan.
+ */
 function currentMembershipSelect(today: IsoDate) {
   const day = fromIsoDate(today);
   return {
-    where: { startDate: { lte: day }, endDate: { gte: day } },
+    where: {
+      cancelledAt: null,
+      startDate: { lte: day },
+      endDate: { gte: day },
+    },
     select: { endDate: true, plan: { select: { name: true } } },
     orderBy: { endDate: "desc" },
     take: 1,

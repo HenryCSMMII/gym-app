@@ -13,10 +13,6 @@ import {
   MonthlyReport,
   MonthlyReportSkeleton,
 } from "@/features/reports/components/monthly-report";
-import {
-  OutstandingBalances,
-  OutstandingBalancesSkeleton,
-} from "@/features/reports/components/outstanding-balances";
 
 export const metadata: Metadata = {
   title: "Reports",
@@ -39,10 +35,6 @@ export default function ReportsPage({ searchParams }: PageProps<"/reports">) {
 
       <Suspense fallback={<MonthlyReportSkeleton />}>
         <MonthlyReport searchParams={searchParams} />
-      </Suspense>
-
-      <Suspense fallback={<OutstandingBalancesSkeleton />}>
-        <OutstandingBalances />
       </Suspense>
 
       <Suspense fallback={<ExportLinksSkeleton />}>

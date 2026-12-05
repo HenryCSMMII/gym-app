@@ -93,8 +93,9 @@ export function insertPlan(plan: {
 }
 
 /**
- * Membresía + su pago inicial (por defecto, el precio completo, en efectivo,
- * en la fecha de venta). `paidCents: 0` la deja sin pagar (todo es saldo).
+ * Membresía + su pago (el precio completo, por adelantado, en la fecha de
+ * venta; sin pago si el precio es 0). `cancelReason`: el dueño la canceló y su
+ * pago quedó anulado.
  */
 export function insertMembership(membership: {
   memberId: string;
@@ -103,18 +104,18 @@ export function insertMembership(membership: {
   startDate: string;
   endDate: string;
   priceCents: number;
-  /** Cobrado al vender (por defecto, el precio completo). */
-  paidCents?: number;
+  method?: "CASH" | "CARD" | "TRANSFER" | "OTHER";
+  cancelReason?: string;
   /** Fecha de venta y de cobro (por defecto, ahora). */
   createdAt?: Date;
 }): Promise<string> {
   const id = newId();
   const soldAt = membership.createdAt ?? new Date();
-  const paidCents = membership.paidCents ?? membership.priceCents;
+  const cancelledAt = membership.cancelReason ? soldAt : null;
   return withDb(async (client) => {
     await client.query(
-      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "priceCents", "createdAt")
-       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
+      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "priceCents", "createdAt", "cancelledAt", "cancelReason")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9)`,
       [
         id,
         membership.memberId,
@@ -123,13 +124,23 @@ export function insertMembership(membership: {
         membership.endDate,
         membership.priceCents,
         soldAt,
+        cancelledAt,
+        membership.cancelReason ?? null,
       ],
     );
-    if (paidCents > 0) {
+    if (membership.priceCents > 0) {
       await client.query(
-        `INSERT INTO "Payment" (id, "membershipId", "amountCents", method, "paidAt", "createdAt")
-         VALUES ($1, $2, $3, 'CASH', $4, $4)`,
-        [newId(), id, paidCents, soldAt],
+        `INSERT INTO "Payment" (id, "membershipId", "amountCents", method, "paidAt", "createdAt", "voidedAt", "voidReason")
+         VALUES ($1, $2, $3, $4, $5, $5, $6, $7)`,
+        [
+          newId(),
+          id,
+          membership.priceCents,
+          membership.method ?? "CASH",
+          soldAt,
+          cancelledAt,
+          membership.cancelReason ?? null,
+        ],
       );
     }
     return id;
@@ -146,25 +157,6 @@ export function insertCheckIn(
     await client.query(
       `INSERT INTO "CheckIn" (id, "memberId", "checkedInAt") VALUES ($1, $2, $3)`,
       [id, memberId, at],
-    );
-    return id;
-  });
-}
-
-/** Pago extra sobre una membresía (por defecto, ahora). */
-export function insertPayment(payment: {
-  membershipId: string;
-  amountCents: number;
-  method: "CASH" | "CARD" | "TRANSFER" | "OTHER";
-  paidAt?: Date;
-}): Promise<string> {
-  const id = newId();
-  const paidAt = payment.paidAt ?? new Date();
-  return withDb(async (client) => {
-    await client.query(
-      `INSERT INTO "Payment" (id, "membershipId", "amountCents", method, "paidAt", "createdAt")
-       VALUES ($1, $2, $3, $4, $5, $5)`,
-      [id, payment.membershipId, payment.amountCents, payment.method, paidAt],
     );
     return id;
   });

@@ -3,7 +3,8 @@
  *
  * - Los meses y días son los del gimnasio (APP_TIME_ZONE), no los del servidor.
  * - Ingresos = lo cobrado (pagos no anulados por fecha de pago), igual que el
- *   dashboard. Los anulados se informan aparte.
+ *   dashboard. Cada membresía se paga completa al venderse; los pagos de las
+ *   canceladas quedan anulados y se informan aparte.
  * - Promedio de visitas por día: sobre los días transcurridos del mes (si es
  *   el mes en curso) o sobre todos sus días.
  * - Exportar: miembros siempre completos; membresías por fecha de venta,
@@ -26,10 +27,7 @@ import {
 } from "@/lib/payment-methods";
 
 import * as repository from "./repository";
-import type { OutstandingBalance } from "./repository";
 import type { ExportParams } from "./schemas";
-
-export type { OutstandingBalance };
 
 /** "YYYY-MM" */
 export type Month = string;
@@ -153,10 +151,6 @@ export async function getMonthlyReport(
   };
 }
 
-export function getOutstandingBalances(): Promise<OutstandingBalance[]> {
-  return repository.findOutstandingBalances();
-}
-
 // ── Exportaciones CSV ──────────────────────────────────────────────────────
 
 /** "2026-12-04" y "07:15" de un instante, en la zona del gimnasio. */
@@ -233,24 +227,23 @@ export async function buildExport(
             "Start",
             "End",
             "Price",
-            "Paid",
-            "Balance",
+            "Payment method",
+            "Status",
+            "Cancel reason",
             "Sold on",
           ],
-          rows.map((row) => {
-            const paid = row.payments.reduce((s, p) => s + p.amountCents, 0);
-            return [
-              fullName(row.member),
-              row.member.email,
-              row.plan.name,
-              toIsoDate(row.startDate),
-              toIsoDate(row.endDate),
-              centsToCsvAmount(row.priceCents),
-              centsToCsvAmount(paid),
-              centsToCsvAmount(row.priceCents - paid),
-              localDateTime(row.createdAt, timeZone).date,
-            ];
-          }),
+          rows.map((row) => [
+            fullName(row.member),
+            row.member.email,
+            row.plan.name,
+            toIsoDate(row.startDate),
+            toIsoDate(row.endDate),
+            centsToCsvAmount(row.priceCents),
+            row.payment ? paymentMethodLabels[row.payment.method] : "",
+            row.cancelledAt ? "Cancelled" : "Valid",
+            row.cancelReason,
+            localDateTime(row.createdAt, timeZone).date,
+          ]),
         ),
       };
     }

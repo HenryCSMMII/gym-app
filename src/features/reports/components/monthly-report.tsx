@@ -50,7 +50,7 @@ export async function MonthlyReport({
           value={formatCents(revenue.totalCents)}
           hint={
             revenue.voidedCount > 0
-              ? `${revenue.voidedCount} voided payment${revenue.voidedCount === 1 ? "" : "s"} not counted`
+              ? `${revenue.voidedCount} cancelled membership${revenue.voidedCount === 1 ? "" : "s"} not counted`
               : "Payments received this month"
           }
         />
@@ -75,7 +75,9 @@ export async function MonthlyReport({
         <Card>
           <CardHeader>
             <CardTitle>Collected by payment method</CardTitle>
-            <CardDescription>Voided payments are not included.</CardDescription>
+            <CardDescription>
+              Payments of cancelled memberships are not included.
+            </CardDescription>
           </CardHeader>
           <CardContent>
             <Table aria-label="Collected by payment method">
