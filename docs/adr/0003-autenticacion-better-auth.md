@@ -46,6 +46,8 @@ Better Auth solo aplica el límite de intentos a las peticiones que pasan por su
 - El primer dueño de cada instalación se crea con `pnpm user:create` (la contraseña se pide por la terminal, nunca como argumento).
 - El registro público está desactivado (`disableSignUp`).
 - Contraseñas de al menos 12 caracteres.
+- El dueño administra al resto en `/users` (feature `users`): crea cuentas con una contraseña inicial, cambia roles, cambia contraseñas olvidadas y desactiva/reactiva. Los usuarios no se borran. Reglas: nadie edita su propia cuenta ahí y siempre queda al menos un dueño activo.
+- Desactivar a un usuario o cambiarle la contraseña borra sus sesiones: sale de la app en su siguiente petición. Esas operaciones las hace el repository de `users` directo en la base, usando el cifrado de Better Auth (`auth.$context.password.hash`); los endpoints del plugin `admin` exigirían pasar las cabeceras de la petición hasta esa capa.
 
 ## Consecuencias
 

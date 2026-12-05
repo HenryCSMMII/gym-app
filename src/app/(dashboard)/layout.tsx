@@ -4,8 +4,9 @@ import Link from "next/link";
 import { Suspense } from "react";
 
 import { Logo } from "@/components/brand/logo";
-import { SidebarNav, SidebarNavLinks } from "@/components/layout/sidebar-nav";
+import { SidebarNavLinks } from "@/components/layout/sidebar-nav";
 import { UserMenu, UserMenuSkeleton } from "@/components/layout/user-menu";
+import { UserSidebarNav } from "@/components/layout/user-sidebar-nav";
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
@@ -18,7 +19,7 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         {/* El enlace activo depende de la URL: mientras se resuelve se
             muestran los mismos enlaces sin resaltar (sin salto visual). */}
         <Suspense fallback={<SidebarNavLinks pathname={null} />}>
-          <SidebarNav />
+          <UserSidebarNav />
         </Suspense>
         {/* Usuario conectado: lee la sesión (y redirige al login si no hay). */}
         <div className="mt-4 md:mt-auto">

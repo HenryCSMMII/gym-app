@@ -23,7 +23,9 @@ import { defaultStatements } from "better-auth/plugins/admin/access";
 import { db } from "@/lib/db";
 import { env } from "@/lib/env";
 
-export const MIN_PASSWORD_LENGTH = 12;
+import { MIN_PASSWORD_LENGTH } from "./password";
+
+export { MIN_PASSWORD_LENGTH };
 
 // Permisos de los endpoints de administración de Better Auth. Las reglas de
 // la app (qué puede hacer cada rol en gym-app) están en ./permissions.ts.

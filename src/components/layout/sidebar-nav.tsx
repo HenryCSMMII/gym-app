@@ -6,6 +6,7 @@ import {
   DumbbellIcon,
   IdCardIcon,
   LayoutDashboardIcon,
+  UserCogIcon,
   UsersIcon,
 } from "lucide-react";
 import Link from "next/link";
@@ -20,6 +21,13 @@ const navItems = [
   { href: "/plans", label: "Plans", icon: DumbbellIcon },
 ] as const;
 
+/** Solo para quien administra usuarios (el dueño). */
+const usersItem = {
+  href: "/users",
+  label: "Users",
+  icon: UserCogIcon,
+} as const;
+
 function isActiveHref(href: string, pathname: string | null): boolean {
   if (pathname === null) return false;
   // Segmento completo: "/members/abc" activa Members, "/memberships" no.
@@ -30,13 +38,20 @@ function isActiveHref(href: string, pathname: string | null): boolean {
  * Los enlaces del menú. Con `pathname={null}` no resalta ninguno: es el
  * fallback que se muestra mientras se conoce la URL (ver SidebarNav).
  */
-export function SidebarNavLinks({ pathname }: { pathname: string | null }) {
+export function SidebarNavLinks({
+  pathname,
+  showUsers = false,
+}: {
+  pathname: string | null;
+  showUsers?: boolean;
+}) {
+  const items = showUsers ? [...navItems, usersItem] : navItems;
   return (
     <nav
       aria-label="Main navigation"
       className="flex gap-1 overflow-x-auto md:flex-col md:overflow-visible"
     >
-      {navItems.map(({ href, label, icon: Icon }) => {
+      {items.map(({ href, label, icon: Icon }) => {
         const isActive = isActiveHref(href, pathname);
         return (
           <Link
@@ -64,6 +79,6 @@ export function SidebarNavLinks({ pathname }: { pathname: string | null }) {
  * (/members/[id]) la URL solo se conoce al recibir la petición, así que debe
  * renderizarse dentro de <Suspense> con <SidebarNavLinks pathname={null} />.
  */
-export function SidebarNav() {
-  return <SidebarNavLinks pathname={usePathname()} />;
+export function SidebarNav({ showUsers = false }: { showUsers?: boolean }) {
+  return <SidebarNavLinks pathname={usePathname()} showUsers={showUsers} />;
 }
