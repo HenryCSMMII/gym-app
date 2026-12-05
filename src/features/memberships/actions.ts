@@ -3,6 +3,8 @@
 /**
  * CAPA: actions. Puerta de entrada desde la UI: valida con Zod, llama al
  * service y traduce el resultado a mensajes para el usuario.
+ * Cada función exportada es un endpoint POST público: primero se autoriza
+ * (sesión + permiso del rol) y después se valida TODO.
  */
 import { revalidatePath } from "next/cache";
 
@@ -11,6 +13,7 @@ import {
   type FormState,
   formDataToObject,
 } from "@/lib/action-state";
+import { authorize } from "@/lib/auth/session";
 import { fromIsoDate } from "@/lib/dates";
 import { formatDate } from "@/lib/format";
 
@@ -46,6 +49,9 @@ export async function assignMembershipAction(
   formData: FormData,
 ): Promise<MembershipFormState> {
   const values = formDataToObject(formData);
+  const auth = await authorize("memberships:assign");
+  if (!auth.ok) return { status: "error", message: auth.message, values };
+
   const id = memberIdSchema.safeParse(memberId);
   if (!id.success) {
     return { status: "error", message: errorMessages.MEMBER_NOT_FOUND, values };

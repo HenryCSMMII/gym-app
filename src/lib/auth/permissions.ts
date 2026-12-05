@@ -1,0 +1,39 @@
+/**
+ * Qué puede hacer cada rol. Reglas puras (sin Next.js ni base de datos): se
+ * usan en el servidor para autorizar (actions y páginas) y para decidir qué
+ * botones mostrar. Ocultar un botón es comodidad; la seguridad está en que
+ * cada action vuelve a comprobar el permiso.
+ *
+ * - owner (dueño): todo.
+ * - staff (recepción): opera el día a día (miembros y membresías), pero no
+ *   borra, no toca los planes ni administra usuarios.
+ */
+export const ROLES = ["owner", "staff"] as const;
+export type Role = (typeof ROLES)[number];
+
+const permissionsByRole = {
+  owner: [
+    "members:write",
+    "members:delete",
+    "memberships:assign",
+    "plans:manage",
+    "users:manage",
+  ],
+  staff: ["members:write", "memberships:assign"],
+} as const satisfies Record<Role, readonly string[]>;
+
+export type Permission = (typeof permissionsByRole)["owner"][number];
+
+export function can(role: Role, permission: Permission): boolean {
+  return (permissionsByRole[role] as readonly Permission[]).includes(
+    permission,
+  );
+}
+
+/**
+ * Convierte el rol guardado (texto libre en la base) a un Role conocido.
+ * Ante cualquier valor desconocido o vacío se asume el de menos privilegios.
+ */
+export function toRole(value: string | null | undefined): Role {
+  return value === "owner" ? "owner" : "staff";
+}

@@ -18,9 +18,14 @@ const eslintConfig = defineConfig([
 
   // ── Reglas de arquitectura (ver CLAUDE.md) ────────────────────────────────
   {
-    // 1. Solo los repositories (y db.ts) usan Prisma.
+    // 1. Solo los repositories (y db.ts) usan Prisma. Excepción: la config
+    //    del login (Better Auth) guarda usuarios y sesiones con su adaptador.
     files: ["src/**/*.{ts,tsx}"],
-    ignores: ["src/features/*/repository.ts", "src/lib/db.ts"],
+    ignores: [
+      "src/features/*/repository.ts",
+      "src/lib/db.ts",
+      "src/lib/auth/server.ts",
+    ],
     rules: {
       "no-restricted-imports": [
         "error",

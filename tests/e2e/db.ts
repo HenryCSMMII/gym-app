@@ -23,7 +23,17 @@ async function withDb<T>(fn: (client: Client) => Promise<T>): Promise<T> {
   }
 }
 
-/** Vacía todas las tablas. */
+/** Borra los usuarios (y en cascada sus sesiones y credenciales). */
+export function resetUsers(): Promise<void> {
+  return withDb(async (client) => {
+    await client.query('TRUNCATE TABLE "User" CASCADE');
+  });
+}
+
+/**
+ * Vacía las tablas del gimnasio. Los usuarios se conservan: los crea una sola
+ * vez el global setup y los tests reutilizan su sesión.
+ */
 export function resetDatabase(): Promise<void> {
   return withDb(async (client) => {
     await client.query(

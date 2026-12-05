@@ -21,6 +21,13 @@ const envSchema = z.object({
     .string()
     .default("UTC")
     .refine(isValidTimeZone, { message: "Unknown IANA time zone" }),
+  // Clave para firmar las cookies de sesión. Única por instalación y secreta.
+  // Generar con: openssl rand -base64 32
+  BETTER_AUTH_SECRET: z
+    .string()
+    .min(32, "Must be at least 32 characters (openssl rand -base64 32)"),
+  // Dirección pública de la app (p. ej. https://gimnasio-x.tuapp.com).
+  BETTER_AUTH_URL: z.url({ protocol: /^https?$/ }),
 });
 
 function isValidTimeZone(timeZone: string): boolean {

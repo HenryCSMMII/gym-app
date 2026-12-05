@@ -15,6 +15,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { can } from "@/lib/auth/permissions";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatDayInTimeZone } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -54,6 +56,9 @@ export async function MembersTable({
 }: {
   searchParams: SearchParams;
 }) {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  const user = await getCurrentUser();
+  const canDelete = can(user.role, "members:delete");
   const query = membersQuerySchema.parse(await searchParams);
   const { members, total, page, pageCount } = await listMembers(query);
   const isFiltered = query.q !== "" || query.status !== "all";
@@ -98,7 +103,7 @@ export async function MembersTable({
               {formatDayInTimeZone(member.createdAt, env.APP_TIME_ZONE)}
             </TableCell>
             <TableCell>
-              <MemberActionsMenu member={member} />
+              <MemberActionsMenu member={member} canDelete={canDelete} />
             </TableCell>
           </TableRow>
         ))}

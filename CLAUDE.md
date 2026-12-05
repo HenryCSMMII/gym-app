@@ -25,7 +25,7 @@ app/ (página)  →  actions.ts  →  service.ts  →  repository.ts  →  Prism
 | Capa            | Responsabilidad                                                                              | No debe                                                                                 |
 | --------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
 | `src/app/`      | Rutas, layouts y composición de componentes                                                  | Contener lógica de negocio ni acceder a datos                                           |
-| `actions.ts`    | Server Actions: validar TODA entrada con Zod, (auth), llamar al service, revalidar           | Usar Prisma ni implementar reglas de negocio                                            |
+| `actions.ts`    | Server Actions: autorizar (`authorize()`), validar TODA entrada con Zod, llamar al service, revalidar | Usar Prisma ni implementar reglas de negocio                                            |
 | `service.ts`    | Casos de uso y reglas de negocio; recibe datos ya validados                                  | Importar Prisma/`@/lib/db` ni conocer Next.js                                           |
 | `repository.ts` | Consultas Prisma con nombres del dominio; devolver solo los campos necesarios                | Decidir reglas de negocio                                                               |
 | `schemas.ts`    | Esquemas Zod y tipos derivados (`z.infer`)                                                   | Tener efectos secundarios                                                               |
@@ -37,10 +37,11 @@ Reglas (las dos primeras las verifica ESLint):
 2. **Las features no se importan entre sí.** Lo compartido va a `src/lib/` (y se discute antes). Si una feature necesita datos de otra, su repository consulta esas tablas directamente; si una página muestra varias features, la página las compone (p. ej. pasando una como `children`). Ver `docs/adr/0002-feature-memberships.md`.
 3. `src/app/` no contiene lógica de negocio.
 4. Toda entrada externa (FormData, params, searchParams) se valida con Zod en el servidor. Una Server Action es un endpoint POST público.
-5. Las Server Actions devuelven solo lo que la UI necesita, nunca registros crudos.
-6. Variables de entorno: usar `env` de `@/lib/env` (validado con Zod), no `process.env`. Variable nueva → agregarla a `env.ts` y `.env.example`.
-7. Dinero en centavos (`Int`), nunca `Float`. Moneda: USD. Formatear con `@/lib/format`.
-8. La UI está en **inglés** (textos, mensajes, toasts). Comentarios y docs del código, en español.
+5. **Autenticación** (ver `docs/adr/0003-autenticacion-better-auth.md`): cada Server Action empieza con `authorize("<permiso>")` de `@/lib/auth/session`; cada Server Component que lee datos llama a `getCurrentUser()`. Los permisos por rol (`owner`/`staff`) están en `@/lib/auth/permissions`. Ocultar botones según el rol es solo presentación. `src/lib/auth/server.ts` es la única excepción a la regla 1.
+6. Las Server Actions devuelven solo lo que la UI necesita, nunca registros crudos.
+7. Variables de entorno: usar `env` de `@/lib/env` (validado con Zod), no `process.env`. Variable nueva → agregarla a `env.ts` y `.env.example`.
+8. Dinero en centavos (`Int`), nunca `Float`. Moneda: USD. Formatear con `@/lib/format`.
+9. La UI está en **inglés** (textos, mensajes, toasts). Comentarios y docs del código, en español.
 
 ## Patrones (referencia: `src/features/plans/`)
 
@@ -91,6 +92,7 @@ pnpm db:migrate     # crea/aplica migraciones (prisma migrate dev)
 pnpm db:generate    # regenera el cliente Prisma
 pnpm db:seed        # datos de prueba (idempotente: borra y recrea)
 pnpm db:studio      # UI para explorar la BD
+pnpm user:create    # crea un usuario (contraseña por terminal o USER_PASSWORD)
 ```
 
 ## Particularidades de las versiones instaladas
@@ -101,7 +103,7 @@ pnpm db:studio      # UI para explorar la BD
   - No usar `db.$transaction([...])` en lecturas que se renderizan: Prisma genera un UUID aleatorio y Next lo rechaza en el prerender (`blocking-prerender-crypto`). Para listas, `Promise.all`.
   - Next conserva la página anterior **oculta en el DOM** (navegación instantánea al volver). En Playwright, si un texto existe en ambas páginas, filtra con `{ visible: true }` o usa un rol más específico.
 - Puerto de Postgres configurable con `DB_PORT` (en `.env`). Ver `.env.example`.
-- **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo. Los tests corren de a uno (`workers: 1`) y cada archivo vacía la base en su `beforeAll`; para preparar datos rápido usa `tests/e2e/db.ts`.
+- **E2E usan otra base** (`E2E_DATABASE_URL`, debe terminar en `_test`): el global setup de Playwright la migra y la **vacía** en cada corrida; la app de E2E corre en el puerto 3100 conectada a ella. Nunca apuntarla a la base de desarrollo. Los tests corren de a uno (`workers: 1`) y cada archivo vacía la base en su `beforeAll` (menos los usuarios); para preparar datos rápido usa `tests/e2e/db.ts`. Los specs corren con la sesión del dueño (proyecto `setup` → `tests/e2e/.auth/`); para otro rol, `test.use({ storageState: E2E_USERS.staff.storageState })`.
 
 ## Reglas de trabajo
 

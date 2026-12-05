@@ -23,6 +23,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fromIsoDate, todayInTimeZone } from "@/lib/dates";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatCents, formatDate } from "@/lib/format";
 
@@ -36,6 +37,8 @@ export async function MembershipsPanel({
 }: {
   params: Promise<{ id: string }>;
 }) {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  await getCurrentUser();
   const id = memberIdSchema.safeParse((await params).id);
   if (!id.success) return null;
 

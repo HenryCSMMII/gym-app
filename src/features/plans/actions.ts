@@ -3,7 +3,8 @@
 /**
  * CAPA: actions. Puerta de entrada desde la UI: valida con Zod, llama al
  * service y traduce el resultado a mensajes para el usuario.
- * Cada función exportada es un endpoint POST público: se valida TODO.
+ * Cada función exportada es un endpoint POST público: primero se autoriza
+ * (sesión + permiso del rol) y después se valida TODO.
  */
 import { revalidatePath } from "next/cache";
 import { z } from "zod";
@@ -14,6 +15,7 @@ import {
   fieldErrorsOf,
   formDataToObject,
 } from "@/lib/action-state";
+import { authorize } from "@/lib/auth/session";
 
 import { type PlanFormField, planFormSchema, planIdSchema } from "./schemas";
 import * as service from "./service";
@@ -35,6 +37,9 @@ async function savePlan(
   formData: FormData,
 ): Promise<PlanFormState> {
   const values = formDataToObject(formData);
+  const auth = await authorize("plans:manage");
+  if (!auth.ok) return { status: "error", message: auth.message, values };
+
   const parsed = planFormSchema.safeParse(values);
   if (!parsed.success) {
     return {
@@ -90,6 +95,9 @@ export async function setPlanActiveAction(
   planId: string,
   isActive: boolean,
 ): Promise<ActionResult> {
+  const auth = await authorize("plans:manage");
+  if (!auth.ok) return { ok: false, message: auth.message };
+
   const input = z
     .object({ id: planIdSchema, isActive: z.boolean() })
     .safeParse({ id: planId, isActive });
@@ -113,6 +121,9 @@ export async function setPlanActiveAction(
 }
 
 export async function deletePlanAction(planId: string): Promise<ActionResult> {
+  const auth = await authorize("plans:manage");
+  if (!auth.ok) return { ok: false, message: auth.message };
+
   const id = planIdSchema.safeParse(planId);
   if (!id.success) {
     return { ok: false, message: "Invalid request." };

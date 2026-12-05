@@ -5,12 +5,13 @@ import { Suspense } from "react";
 
 import { Logo } from "@/components/brand/logo";
 import { SidebarNav, SidebarNavLinks } from "@/components/layout/sidebar-nav";
+import { UserMenu, UserMenuSkeleton } from "@/components/layout/user-menu";
 
 export default function DashboardLayout({ children }: LayoutProps<"/">) {
   return (
     // Celular: menú arriba en una fila. Desde md (768px): barra lateral.
     <div className="flex min-h-svh flex-col md:flex-row">
-      <aside className="shrink-0 border-b bg-sidebar p-3 text-sidebar-foreground md:w-56 md:border-r md:border-b-0 md:p-4">
+      <aside className="flex shrink-0 flex-col border-b bg-sidebar p-3 text-sidebar-foreground md:sticky md:top-0 md:h-svh md:w-56 md:border-r md:border-b-0 md:p-4">
         <Link href="/" className="mb-3 flex rounded-md px-2 py-1 md:mb-6">
           <Logo />
         </Link>
@@ -19,6 +20,12 @@ export default function DashboardLayout({ children }: LayoutProps<"/">) {
         <Suspense fallback={<SidebarNavLinks pathname={null} />}>
           <SidebarNav />
         </Suspense>
+        {/* Usuario conectado: lee la sesión (y redirige al login si no hay). */}
+        <div className="mt-4 md:mt-auto">
+          <Suspense fallback={<UserMenuSkeleton />}>
+            <UserMenu />
+          </Suspense>
+        </div>
       </aside>
       <main className="min-w-0 flex-1 p-4 md:p-8">{children}</main>
     </div>

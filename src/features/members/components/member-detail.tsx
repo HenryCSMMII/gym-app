@@ -11,6 +11,8 @@ import { notFound } from "next/navigation";
 
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
+import { can } from "@/lib/auth/permissions";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatDayInTimeZone } from "@/lib/format";
 
@@ -26,6 +28,8 @@ export async function MemberDetail({
   params: Promise<{ id: string }>;
   children?: React.ReactNode;
 }) {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  const user = await getCurrentUser();
   const id = memberIdSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
@@ -50,7 +54,11 @@ export async function MemberDetail({
             {formatDayInTimeZone(member.createdAt, env.APP_TIME_ZONE)}
           </p>
         </div>
-        <MemberActionsMenu member={member} redirectAfterDelete="/members" />
+        <MemberActionsMenu
+          member={member}
+          redirectAfterDelete="/members"
+          canDelete={can(user.role, "members:delete")}
+        />
       </div>
 
       <div className="grid items-start gap-6 lg:grid-cols-3">

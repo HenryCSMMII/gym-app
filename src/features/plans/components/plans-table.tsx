@@ -15,6 +15,8 @@ import {
   TableHeader,
   TableRow,
 } from "@/components/ui/table";
+import { can } from "@/lib/auth/permissions";
+import { getCurrentUser } from "@/lib/auth/session";
 import { formatCents, formatDays } from "@/lib/format";
 import { cn } from "@/lib/utils";
 
@@ -44,6 +46,9 @@ function PlansTableShell({ children }: { children: React.ReactNode }) {
 }
 
 export async function PlansTable() {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  const user = await getCurrentUser();
+  const canManage = can(user.role, "plans:manage");
   const plans = await listPlans();
 
   if (plans.length === 0) {
@@ -80,9 +85,7 @@ export async function PlansTable() {
               {plan.isActive ? "Active" : "Inactive"}
             </Badge>
           </TableCell>
-          <TableCell>
-            <PlanRowActions plan={plan} />
-          </TableCell>
+          <TableCell>{canManage && <PlanRowActions plan={plan} />}</TableCell>
         </TableRow>
       ))}
     </PlansTableShell>

@@ -20,6 +20,7 @@ import {
   TableRow,
 } from "@/components/ui/table";
 import { fromIsoDate, todayInTimeZone } from "@/lib/dates";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatCents, formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -65,6 +66,8 @@ export async function MembershipsTable({
 }: {
   searchParams: SearchParams;
 }) {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  await getCurrentUser();
   const query = parseMembershipsQuery(await searchParams);
   await io(); // "hoy" se calcula en cada request
   const today = todayInTimeZone(env.APP_TIME_ZONE);

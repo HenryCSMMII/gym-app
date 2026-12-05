@@ -15,6 +15,7 @@ import {
 } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import { fromIsoDate, todayInTimeZone } from "@/lib/dates";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatDate } from "@/lib/format";
 import { cn } from "@/lib/utils";
@@ -29,6 +30,8 @@ import { MembershipStatusBadge } from "./membership-status-badge";
 import { statusStyles } from "./status-styles";
 
 export async function RenewalsCards() {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  await getCurrentUser();
   await io(); // "hoy" se calcula en cada request
   const today = todayInTimeZone(env.APP_TIME_ZONE);
   const { endingSoon, lapsed } = await getRenewalLists(today);

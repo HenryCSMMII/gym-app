@@ -12,6 +12,7 @@ import "dotenv/config";
 import { PrismaPg } from "@prisma/adapter-pg";
 
 import { MemberStatus, PrismaClient } from "../src/generated/prisma/client";
+import { auth } from "../src/lib/auth/server";
 import {
   addDays,
   fromIsoDate,
@@ -130,6 +131,8 @@ async function main() {
     }
   });
 
+  const users = await seedUsers();
+
   const [members, plans, memberships] = await Promise.all([
     prisma.member.count(),
     prisma.plan.count(),
@@ -138,6 +141,38 @@ async function main() {
   console.log(
     `🌱 Seed completado: ${members} miembros, ${plans} planes, ${memberships} membresías.`,
   );
+  console.log("🔑 Usuarios de prueba (solo para desarrollo local):");
+  for (const user of users) {
+    console.log(
+      `   ${user.role.padEnd(5)}  ${user.email}  /  ${user.password}`,
+    );
+  }
+}
+
+/** Usuarios de ejemplo, uno por rol. Contraseñas conocidas: SOLO local. */
+const DEMO_USERS = [
+  {
+    name: "Olivia Owner",
+    email: "owner@gym.test",
+    role: "owner",
+    password: "owner-password-123",
+  },
+  {
+    name: "Sam Staff",
+    email: "staff@gym.test",
+    role: "staff",
+    password: "staff-password-123",
+  },
+] as const;
+
+async function seedUsers() {
+  // Borrar usuarios borra en cascada sus sesiones y credenciales.
+  await prisma.user.deleteMany();
+  for (const user of DEMO_USERS) {
+    // Better Auth guarda la contraseña cifrada (no se inserta a mano).
+    await auth.api.createUser({ body: user });
+  }
+  return DEMO_USERS;
 }
 
 main()

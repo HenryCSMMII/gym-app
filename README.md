@@ -21,8 +21,10 @@ git clone <url-del-repo> gym-app
 cd gym-app
 pnpm install
 
-# 2. Variables de entorno
+# 2. Variables de entorno (y una clave propia para el login)
 cp .env.example .env
+#    En .env, reemplaza BETTER_AUTH_SECRET por el resultado de:
+openssl rand -base64 32
 
 # 3. Base de datos: levantar Postgres, aplicar migraciones y cargar datos de prueba
 pnpm db:up
@@ -33,7 +35,14 @@ pnpm db:seed
 pnpm dev
 ```
 
-Abre <http://localhost:3000>. Deberías ver el dashboard con el menú lateral.
+Abre <http://localhost:3000>: te pedirá iniciar sesión. El seed crea dos usuarios de prueba (solo para local):
+
+| Rol                   | Email            | Contraseña           |
+| --------------------- | ---------------- | -------------------- |
+| Dueño (`owner`)       | `owner@gym.test` | `owner-password-123` |
+| Recepción (`staff`)   | `staff@gym.test` | `staff-password-123` |
+
+El dueño puede hacer todo. Recepción gestiona miembros y membresías, pero no borra, no toca los planes ni administra usuarios. Ver [ADR 0003](docs/adr/0003-autenticacion-better-auth.md).
 
 Para correr los tests E2E la primera vez, instala el navegador de Playwright:
 
@@ -47,7 +56,7 @@ Los E2E usan una base de datos aparte (`E2E_DATABASE_URL`, por defecto `gym_test
 ### Problemas comunes
 
 - **El puerto 5432 ya está en uso** (tienes otro PostgreSQL instalado): en `.env` cambia `DB_PORT=5433` y el puerto de `DATABASE_URL` a `5433`. Luego `docker compose down && pnpm db:up`.
-- **`Variables de entorno inválidas` al arrancar**: falta `.env` o `DATABASE_URL` está mal. Compáralo con `.env.example`.
+- **`Variables de entorno inválidas` al arrancar**: falta `.env` o alguna variable está mal (p. ej. `BETTER_AUTH_SECRET` con menos de 32 caracteres). Compáralo con `.env.example`.
 - **`localhost:3000` muestra otra app**: hay otro servidor en ese puerto. Usa `pnpm dev --port 3001`.
 - **`tsc` se queja de rutas que no existen**: usa `pnpm typecheck` (regenera los tipos de rutas de Next.js antes).
 
@@ -70,6 +79,7 @@ Los E2E usan una base de datos aparte (`E2E_DATABASE_URL`, por defecto `gym_test
 | `pnpm db:generate`  | Regenera el cliente Prisma (tras cambiar el schema)         |
 | `pnpm db:seed`      | Carga datos de prueba (borra los existentes)                |
 | `pnpm db:studio`    | Abre Prisma Studio para explorar la base de datos           |
+| `pnpm user:create`  | Crea un usuario (p. ej. el dueño de una instalación nueva)  |
 
 Para detener la base de datos: `docker compose down` (los datos se conservan en un volumen; `docker compose down -v` los borra).
 

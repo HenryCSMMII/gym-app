@@ -32,12 +32,15 @@ type MemberActionsMenuProps = {
   member: Member;
   /** Adónde ir tras borrar (p. ej. desde la ficha, que deja de existir). */
   redirectAfterDelete?: string;
+  /** Solo el dueño puede borrar (la action lo vuelve a comprobar). */
+  canDelete: boolean;
 };
 
 /** Menú ⋯ con Editar, Desactivar/Reactivar y Borrar. Se usa en la lista y en la ficha. */
 export function MemberActionsMenu({
   member,
   redirectAfterDelete,
+  canDelete,
 }: MemberActionsMenuProps) {
   const router = useRouter();
   const [editOpen, setEditOpen] = useState(false);
@@ -93,14 +96,18 @@ export function MemberActionsMenu({
           <DropdownMenuItem onClick={toggleStatus}>
             {isActive ? "Deactivate" : "Reactivate"}
           </DropdownMenuItem>
-          <DropdownMenuSeparator />
-          <DropdownMenuItem
-            variant="destructive"
-            disabled={hasMemberships}
-            onClick={() => setDeleteOpen(true)}
-          >
-            {hasMemberships ? "Delete (has memberships)" : "Delete"}
-          </DropdownMenuItem>
+          {canDelete && (
+            <>
+              <DropdownMenuSeparator />
+              <DropdownMenuItem
+                variant="destructive"
+                disabled={hasMemberships}
+                onClick={() => setDeleteOpen(true)}
+              >
+                {hasMemberships ? "Delete (has memberships)" : "Delete"}
+              </DropdownMenuItem>
+            </>
+          )}
         </DropdownMenuContent>
       </DropdownMenu>
 

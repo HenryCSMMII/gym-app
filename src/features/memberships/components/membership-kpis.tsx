@@ -6,12 +6,15 @@ import { io } from "next/cache";
 
 import { StatTile, StatTileSkeleton } from "@/components/stat-tile";
 import { todayInTimeZone } from "@/lib/dates";
+import { getCurrentUser } from "@/lib/auth/session";
 import { env } from "@/lib/env";
 import { formatCents, formatMonth } from "@/lib/format";
 
 import { getMembershipStats } from "../service";
 
 export async function MembershipKpiTiles() {
+  // Verifica la sesión antes de leer datos (redirige al login si no hay).
+  await getCurrentUser();
   await io(); // "hoy" se calcula en cada request
   const today = todayInTimeZone(env.APP_TIME_ZONE);
   const stats = await getMembershipStats(today, env.APP_TIME_ZONE);

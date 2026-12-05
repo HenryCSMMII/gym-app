@@ -59,3 +59,83 @@ model Membership {
   @@index([memberId])
   @@index([planId])
 }
+
+// ── Autenticación (Better Auth) ─────────────────────────────────────────────
+// Tablas que exige Better Auth con el plugin `admin`. Los ids los genera
+// Better Auth. Ver docs/adr/0003-autenticacion-better-auth.md.
+
+model User {
+  id            String    @id
+  name          String
+  email         String    @unique
+  emailVerified Boolean   @default(false)
+  image         String?
+  // Rol del usuario: "owner" (dueño, puede todo) o "staff" (recepción).
+  role          String?   @default("staff")
+  // Usuario desactivado por el dueño: no puede iniciar sesión.
+  banned        Boolean?  @default(false)
+  banReason     String?
+  banExpires    DateTime?
+  createdAt     DateTime  @default(now())
+  updatedAt     DateTime  @default(now()) @updatedAt
+  sessions      Session[]
+  accounts      Account[]
+}
+
+// Sesión iniciada: la cookie del navegador guarda el token. Al cerrar sesión
+// o desactivar al usuario se borra la fila y la sesión deja de valer.
+model Session {
+  id             String   @id
+  expiresAt      DateTime
+  token          String   @unique
+  createdAt      DateTime @default(now())
+  updatedAt      DateTime @updatedAt
+  ipAddress      String?
+  userAgent      String?
+  impersonatedBy String?
+  userId         String
+  user           User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+// Credenciales. Con email y contraseña, `password` guarda el hash (nunca la
+// contraseña en texto plano).
+model Account {
+  id                    String    @id
+  accountId             String
+  providerId            String
+  userId                String
+  user                  User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+  accessToken           String?
+  refreshToken          String?
+  idToken               String?
+  accessTokenExpiresAt  DateTime?
+  refreshTokenExpiresAt DateTime?
+  scope                 String?
+  password              String?
+  createdAt             DateTime  @default(now())
+  updatedAt             DateTime  @updatedAt
+
+  @@index([userId])
+}
+
+model Verification {
+  id         String   @id
+  identifier String
+  value      String
+  expiresAt  DateTime
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @default(now()) @updatedAt
+
+  @@index([identifier])
+}
+
+// Límite de intentos (p. ej. de login). Se guarda en la base para que valga
+// aunque la app corra en varias instancias.
+model RateLimit {
+  id          String @id
+  key         String @unique
+  count       Int
+  lastRequest BigInt
+}
