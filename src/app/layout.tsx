@@ -6,7 +6,8 @@ import { Toaster } from "@/components/ui/sonner";
 import "./globals.css";
 
 const geistSans = Geist({
-  variable: "--font-geist-sans",
+  // shadcn/ui (globals.css) espera la fuente principal en --font-sans.
+  variable: "--font-sans",
   subsets: ["latin"],
 });
 
