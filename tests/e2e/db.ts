@@ -86,18 +86,20 @@ export function insertMembership(membership: {
   /** "YYYY-MM-DD" */
   startDate: string;
   endDate: string;
+  pricePaidCents: number;
 }): Promise<string> {
   const id = newId();
   return withDb(async (client) => {
     await client.query(
-      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate")
-       VALUES ($1, $2, $3, $4, $5)`,
+      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "pricePaidCents")
+       VALUES ($1, $2, $3, $4, $5, $6)`,
       [
         id,
         membership.memberId,
         membership.planId,
         membership.startDate,
         membership.endDate,
+        membership.pricePaidCents,
       ],
     );
     return id;

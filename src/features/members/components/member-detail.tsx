@@ -1,47 +1,38 @@
 /**
- * Ficha de un miembro: datos de contacto e historial de membresías.
+ * Ficha de un miembro: encabezado, acciones y datos de contacto.
  * Server Component. Debe renderizarse dentro de <Suspense> (lee params y BD).
+ *
+ * `children` se muestra en la columna principal: la página (app/) pasa ahí
+ * el panel de membresías de otra feature, sin que members la importe.
  */
 import { ArrowLeftIcon, MailIcon, PhoneIcon } from "lucide-react";
 import Link from "next/link";
 import { notFound } from "next/navigation";
 
-import {
-  Card,
-  CardContent,
-  CardDescription,
-  CardHeader,
-  CardTitle,
-} from "@/components/ui/card";
+import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-import {
-  Table,
-  TableBody,
-  TableCell,
-  TableHead,
-  TableHeader,
-  TableRow,
-} from "@/components/ui/table";
 import { env } from "@/lib/env";
-import { formatDate, formatDayInTimeZone } from "@/lib/format";
+import { formatDayInTimeZone } from "@/lib/format";
 
 import { memberIdSchema } from "../schemas";
-import { getMemberWithMemberships } from "../service";
+import { getMember } from "../service";
 import { MemberActionsMenu } from "./member-actions-menu";
 import { MemberStatusBadge } from "./member-status-badge";
 
 export async function MemberDetail({
   params,
+  children,
 }: {
   params: Promise<{ id: string }>;
+  children?: React.ReactNode;
 }) {
   const id = memberIdSchema.safeParse((await params).id);
   if (!id.success) notFound();
 
-  const result = await getMemberWithMemberships(id.data);
+  const result = await getMember(id.data);
   if (!result.ok) notFound();
 
-  const { member, memberships } = result.data;
+  const member = result.data;
   const fullName = `${member.firstName} ${member.lastName}`;
 
   return (
@@ -62,7 +53,7 @@ export async function MemberDetail({
         <MemberActionsMenu member={member} redirectAfterDelete="/members" />
       </div>
 
-      <div className="grid gap-6 lg:grid-cols-3">
+      <div className="grid items-start gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
             <CardTitle>Contact</CardTitle>
@@ -89,44 +80,7 @@ export async function MemberDetail({
           </CardContent>
         </Card>
 
-        <Card className="lg:col-span-2">
-          <CardHeader>
-            <CardTitle>Membership history</CardTitle>
-            <CardDescription>
-              {memberships.length === 0
-                ? "This member has no memberships yet."
-                : `${memberships.length} membership${memberships.length === 1 ? "" : "s"}, most recent first.`}
-            </CardDescription>
-          </CardHeader>
-          {memberships.length > 0 && (
-            <CardContent>
-              <Table>
-                <TableHeader>
-                  <TableRow>
-                    <TableHead>Plan</TableHead>
-                    <TableHead>Start</TableHead>
-                    <TableHead>End</TableHead>
-                  </TableRow>
-                </TableHeader>
-                <TableBody>
-                  {memberships.map((membership) => (
-                    <TableRow key={membership.id}>
-                      <TableCell className="font-medium">
-                        {membership.planName}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {formatDate(membership.startDate)}
-                      </TableCell>
-                      <TableCell className="tabular-nums">
-                        {formatDate(membership.endDate)}
-                      </TableCell>
-                    </TableRow>
-                  ))}
-                </TableBody>
-              </Table>
-            </CardContent>
-          )}
-        </Card>
+        <div className="lg:col-span-2">{children}</div>
       </div>
     </div>
   );
@@ -141,7 +95,7 @@ export function MemberDetailSkeleton() {
       </div>
       <div className="grid gap-6 lg:grid-cols-3">
         <Skeleton className="h-36" />
-        <Skeleton className="h-36 lg:col-span-2" />
+        <Skeleton className="h-48 lg:col-span-2" />
       </div>
     </div>
   );

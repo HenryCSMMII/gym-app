@@ -46,7 +46,8 @@ test.beforeAll(async () => {
     memberId: memberWithHistoryId,
     planId,
     startDate: "2026-01-01",
-    endDate: "2026-01-31",
+    endDate: "2026-01-30",
+    pricePaidCents: 3500,
   });
 });
 
@@ -192,7 +193,12 @@ test.describe("Members", () => {
       page.getByText("1 membership, most recent first."),
     ).toBeVisible();
     await expect(page.getByRole("cell", { name: "Monthly" })).toBeVisible();
-    await expect(page.getByRole("cell", { name: "Jan 1, 2026" })).toBeVisible();
+    await expect(
+      page.getByRole("cell", { name: "Jan 1, 2026 – Jan 30, 2026" }),
+    ).toBeVisible();
+    await expect(
+      page.getByRole("row", { name: /Jan 1, 2026 – Jan 30, 2026/ }),
+    ).toContainText("$35.00");
 
     await page
       .getByRole("button", { name: "Actions for Hugo History" })

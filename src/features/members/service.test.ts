@@ -5,7 +5,7 @@ import type { Member } from "./repository";
 import {
   createMember,
   deleteMember,
-  getMemberWithMemberships,
+  getMember,
   listMembers,
   setMemberStatus,
   updateMember,
@@ -16,7 +16,6 @@ vi.mock("./repository", () => ({
   findMembers: vi.fn(),
   findMemberById: vi.fn(),
   findMemberByEmail: vi.fn(),
-  findMembershipsByMemberId: vi.fn(),
   insertMember: vi.fn(),
   updateMemberById: vi.fn(),
   updateMemberStatus: vi.fn(),
@@ -73,15 +72,15 @@ describe("listMembers", () => {
   });
 });
 
-describe("getMemberWithMemberships", () => {
-  it("devuelve NOT_FOUND si no existe", async () => {
-    repo.findMemberById.mockResolvedValue(null);
+describe("getMember", () => {
+  it("devuelve el miembro o NOT_FOUND", async () => {
+    repo.findMemberById.mockResolvedValueOnce(ana).mockResolvedValueOnce(null);
 
-    await expect(getMemberWithMemberships("missing")).resolves.toEqual({
+    await expect(getMember(ana.id)).resolves.toEqual({ ok: true, data: ana });
+    await expect(getMember("missing")).resolves.toEqual({
       ok: false,
       error: "NOT_FOUND",
     });
-    expect(repo.findMembershipsByMemberId).not.toHaveBeenCalled();
   });
 });
 

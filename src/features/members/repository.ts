@@ -34,14 +34,6 @@ export type Member = {
   membershipCount: number;
 };
 
-/** Membresía vista desde la ficha del miembro. */
-export type MemberMembership = {
-  id: string;
-  planName: string;
-  startDate: Date;
-  endDate: Date;
-};
-
 function toMember({ _count, ...row }: MemberRow): Member {
   return { ...row, membershipCount: _count.memberships };
 }
@@ -105,23 +97,6 @@ export async function findMemberByEmail(
     select: memberSelect,
   });
   return row ? toMember(row) : null;
-}
-
-/** Membresías del miembro, de la más reciente a la más antigua. */
-export async function findMembershipsByMemberId(
-  memberId: string,
-): Promise<MemberMembership[]> {
-  const rows = await db.membership.findMany({
-    where: { memberId },
-    select: {
-      id: true,
-      startDate: true,
-      endDate: true,
-      plan: { select: { name: true } },
-    },
-    orderBy: [{ startDate: "desc" }, { createdAt: "desc" }],
-  });
-  return rows.map(({ plan, ...row }) => ({ ...row, planName: plan.name }));
 }
 
 export async function insertMember(data: MemberInput): Promise<Member> {

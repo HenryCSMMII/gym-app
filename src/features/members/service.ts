@@ -8,14 +8,14 @@
 import { err, ok, type Result } from "@/lib/result";
 
 import * as repository from "./repository";
-import type { Member, MemberMembership, MemberStatus } from "./repository";
+import type { Member, MemberStatus } from "./repository";
 import {
   MEMBERS_PAGE_SIZE,
   type MemberInput,
   type MembersQuery,
 } from "./schemas";
 
-export type { Member, MemberMembership, MemberStatus };
+export type { Member, MemberStatus };
 
 export type MemberError = "NOT_FOUND" | "EMAIL_TAKEN" | "HAS_MEMBERSHIPS";
 
@@ -47,17 +47,11 @@ export async function listMembers(query: MembersQuery): Promise<MembersPage> {
   };
 }
 
-export async function getMemberWithMemberships(
+export async function getMember(
   id: string,
-): Promise<
-  Result<{ member: Member; memberships: MemberMembership[] }, MemberError>
-> {
+): Promise<Result<Member, MemberError>> {
   const member = await repository.findMemberById(id);
-  if (!member) {
-    return err("NOT_FOUND");
-  }
-  const memberships = await repository.findMembershipsByMemberId(id);
-  return ok({ member, memberships });
+  return member ? ok(member) : err("NOT_FOUND");
 }
 
 export async function createMember(

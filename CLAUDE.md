@@ -34,7 +34,7 @@ app/ (página)  →  actions.ts  →  service.ts  →  repository.ts  →  Prism
 Reglas (las dos primeras las verifica ESLint):
 
 1. **Solo `src/features/*/repository.ts` importa `@/lib/db`.**
-2. **Las features no se importan entre sí.** Lo compartido va a `src/lib/` (y se discute antes).
+2. **Las features no se importan entre sí.** Lo compartido va a `src/lib/` (y se discute antes). Si una feature necesita datos de otra, su repository consulta esas tablas directamente; si una página muestra varias features, la página las compone (p. ej. pasando una como `children`). Ver `docs/adr/0002-feature-memberships.md`.
 3. `src/app/` no contiene lógica de negocio.
 4. Toda entrada externa (FormData, params, searchParams) se valida con Zod en el servidor. Una Server Action es un endpoint POST público.
 5. Las Server Actions devuelven solo lo que la UI necesita, nunca registros crudos.
@@ -50,6 +50,8 @@ Reglas (las dos primeras las verifica ESLint):
 - **Lecturas de BD en páginas**: Server Component async dentro de `<Suspense>` con un skeleton (Cache Components lo exige para datos no cacheados). Tras mutar: `revalidatePath()` en la action. `params`, `searchParams` y hooks de URL (`usePathname`, `useSearchParams`) también van dentro de `<Suspense>`.
 - **Filtros y paginación en la URL** (`?q=&status=&page=`), validados con un esquema Zod con `.catch()` (un valor inválido cae al defecto, no rompe la página). Ver `features/members`.
 - **Fechas**: columnas `DATE` → `formatDate` (UTC). Instantes (`createdAt`) → `formatDayInTimeZone(fecha, env.APP_TIME_ZONE)`.
+- **Lógica pura compartida servidor/navegador** (cálculos sin BD): en un `rules.ts` de la feature. Un Client Component nunca importa `service.ts` (arrastraría la BD al navegador).
+- **"Hoy"**: `todayInTimeZone(env.APP_TIME_ZONE)` de `@/lib/dates`, precedido de `await io()` (de `next/cache`) en Server Components. Los services reciben `today` como parámetro (testeable). Fechas sin hora como strings `"YYYY-MM-DD"` (`IsoDate`).
 - **Borrar vs. desactivar**: lo que tiene historial (membresías) no se borra, se desactiva.
 - **Tests**: `service.test.ts` con el repository mockeado (`vi.mock("./repository")`), `schemas.test.ts` para conversiones, y un E2E por flujo principal en `tests/e2e/`.
 
@@ -57,10 +59,10 @@ Reglas (las dos primeras las verifica ESLint):
 
 ```
 src/app/(dashboard)/   rutas con sidebar (route group: no afecta la URL)
-src/features/<f>/      actions · service · repository · schemas · components/
+src/features/<f>/      actions · service · repository · schemas · components/ (· rules.ts)
 src/components/ui/     shadcn (generado; se puede editar)
 src/components/layout/ layout compartido (sidebar)
-src/lib/               db.ts (Prisma singleton) · env.ts · utils.ts
+src/lib/               db.ts · env.ts · dates.ts · format.ts · money.ts · result.ts · action-state.ts · utils.ts
 src/generated/prisma/  cliente Prisma generado (ignorado por git, NO editar)
 prisma/                schema.prisma · migrations/ · seed.ts
 prisma7.config.ts      config de la CLI de Prisma (URL de BD, seed)
