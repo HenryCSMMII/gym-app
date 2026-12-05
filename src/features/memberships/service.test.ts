@@ -2,7 +2,11 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import * as repository from "./repository";
 import type { MembershipRecord, PlanOption } from "./repository";
-import { assignMembership, getMembershipsOverview } from "./service";
+import {
+  assignMembership,
+  getMembershipsOverview,
+  listMemberships,
+} from "./service";
 
 // El service se testea sin base de datos: reemplazamos el repository por mocks.
 vi.mock("./repository", () => ({
@@ -12,6 +16,8 @@ vi.mock("./repository", () => ({
   findActivePlanOptions: vi.fn(),
   hasOverlappingMembership: vi.fn(),
   insertMembership: vi.fn(),
+  findMembershipsPage: vi.fn(),
+  countMembershipsByView: vi.fn(),
 }));
 
 const repo = vi.mocked(repository);
@@ -135,5 +141,51 @@ describe("getMembershipsOverview", () => {
     await expect(
       getMembershipsOverview("missing", "2026-12-04"),
     ).resolves.toEqual({ ok: false, error: "MEMBER_NOT_FOUND" });
+  });
+});
+
+describe("listMemberships", () => {
+  it("pagina de a 15, pasa vista/búsqueda/hoy y calcula el estado de cada fila", async () => {
+    repo.findMembershipsPage.mockResolvedValue({
+      rows: [
+        {
+          id: "m1",
+          planId: monthly.id,
+          planName: "Monthly",
+          memberId: "member_1",
+          memberName: "Ana Pérez",
+          startDate: "2026-12-10",
+          endDate: "2027-01-08",
+          pricePaidCents: 3500,
+        },
+      ],
+      total: 31,
+    });
+    repo.countMembershipsByView.mockResolvedValue({
+      all: 40,
+      active: 31,
+      upcoming: 1,
+      expired: 8,
+    });
+
+    const page = await listMemberships(
+      { view: "active", q: "ana", page: 3 },
+      "2026-12-04",
+    );
+
+    expect(repo.findMembershipsPage).toHaveBeenCalledWith({
+      view: "active",
+      text: "ana",
+      today: "2026-12-04",
+      skip: 30,
+      take: 15,
+    });
+    expect(repo.countMembershipsByView).toHaveBeenCalledWith(
+      "ana",
+      "2026-12-04",
+    );
+    expect(page.pageCount).toBe(3);
+    expect(page.counts.expired).toBe(8);
+    expect(page.items[0]).toMatchObject({ status: "UPCOMING", daysLeft: 35 });
   });
 });

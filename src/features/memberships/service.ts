@@ -16,14 +16,22 @@ import type { IsoDate } from "@/lib/dates";
 import { err, ok, type Result } from "@/lib/result";
 
 import * as repository from "./repository";
-import type { MembershipRecord, PlanOption } from "./repository";
+import type {
+  MembershipListRow,
+  MembershipRecord,
+  PlanOption,
+} from "./repository";
 import {
   endDateFor,
   type MembershipStatus,
   membershipStatus,
   suggestedStartDate,
 } from "./rules";
-import type { MembershipInput } from "./schemas";
+import {
+  MEMBERSHIPS_PAGE_SIZE,
+  type MembershipInput,
+  type MembershipsQuery,
+} from "./schemas";
 
 export type { MembershipRecord, MembershipStatus, PlanOption };
 
@@ -107,4 +115,44 @@ export async function assignMembership(
     pricePaidCents: input.pricePaidCents,
   });
   return ok({ planName: plan.name, endDate });
+}
+
+// ── Lista global (/memberships) ────────────────────────────────────────────
+
+export type MembershipListItem = MembershipListRow & {
+  status: MembershipStatus;
+  daysLeft: number;
+};
+
+export type MembershipsPage = {
+  items: MembershipListItem[];
+  total: number;
+  page: number;
+  pageCount: number;
+  /** Cantidad por vista (con la búsqueda aplicada), para las pestañas. */
+  counts: Record<MembershipsQuery["view"], number>;
+};
+
+export async function listMemberships(
+  query: MembershipsQuery,
+  today: IsoDate,
+): Promise<MembershipsPage> {
+  const [{ rows, total }, counts] = await Promise.all([
+    repository.findMembershipsPage({
+      view: query.view,
+      text: query.q,
+      today,
+      skip: (query.page - 1) * MEMBERSHIPS_PAGE_SIZE,
+      take: MEMBERSHIPS_PAGE_SIZE,
+    }),
+    repository.countMembershipsByView(query.q, today),
+  ]);
+
+  return {
+    items: rows.map((row) => ({ ...row, ...membershipStatus(row, today) })),
+    total,
+    page: query.page,
+    pageCount: Math.max(1, Math.ceil(total / MEMBERSHIPS_PAGE_SIZE)),
+    counts,
+  };
 }

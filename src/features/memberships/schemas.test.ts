@@ -2,7 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import { fieldErrorsOf } from "@/lib/action-state";
 
-import { type MembershipFormField, membershipFormSchema } from "./schemas";
+import {
+  type MembershipFormField,
+  membershipFormSchema,
+  membershipsQuerySchema,
+} from "./schemas";
+import { membershipsHref } from "./search-params";
 
 const planId = "cmx9rl52r000bucuqvvpa1nau";
 const valid = { planId, startDate: "2026-12-04", pricePaid: "30" };
@@ -44,5 +49,27 @@ describe("membershipFormSchema", () => {
 
   it.each(["-5", "abc", "10.999"])("rechaza el monto %j", (pricePaid) => {
     expect(fieldErrors({ ...valid, pricePaid }).pricePaid).toBeDefined();
+  });
+});
+
+describe("membershipsQuerySchema y membershipsHref", () => {
+  it("valores por defecto e inválidos caen a all / página 1", () => {
+    expect(membershipsQuerySchema.parse({})).toEqual({
+      view: "all",
+      q: "",
+      page: 1,
+    });
+    expect(
+      membershipsQuerySchema.parse({ view: "zzz", page: "0" }),
+    ).toMatchObject({ view: "all", page: 1 });
+  });
+
+  it("construye URLs sin valores por defecto", () => {
+    expect(membershipsHref({ view: "all", q: "", page: 1 })).toBe(
+      "/memberships",
+    );
+    expect(membershipsHref({ view: "expired", q: "ana", page: 2 })).toBe(
+      "/memberships?view=expired&q=ana&page=2",
+    );
   });
 });

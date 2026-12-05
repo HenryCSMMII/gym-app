@@ -13,7 +13,7 @@ test.describe("Dashboard", () => {
   test("navega a Members desde el sidebar", async ({ page }) => {
     await page.goto("/");
 
-    await page.getByRole("link", { name: "Members" }).click();
+    await page.getByRole("link", { name: "Members", exact: true }).click();
 
     await expect(page).toHaveURL("/members");
     await expect(

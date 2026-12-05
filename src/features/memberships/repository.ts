@@ -6,6 +6,7 @@
  * cualquier tabla. Ver docs/adr/0002-feature-memberships.md.
  */
 import { type IsoDate, fromIsoDate, toIsoDate } from "@/lib/dates";
+import type { Prisma } from "@/generated/prisma/client";
 import { db } from "@/lib/db";
 
 /** Membresía con fechas como "YYYY-MM-DD". */
@@ -128,4 +129,126 @@ export async function insertMembership(data: {
       endDate: fromIsoDate(data.endDate),
     },
   });
+}
+
+// ── Lista global (/memberships) ────────────────────────────────────────────
+
+/** Fila de la lista global de membresías. */
+export type MembershipListRow = MembershipRecord & {
+  memberId: string;
+  memberName: string;
+};
+
+export type MembershipListView = "all" | "active" | "upcoming" | "expired";
+
+/** Condición de fechas de cada vista, relativa a "hoy". */
+function viewWhere(
+  view: MembershipListView,
+  today: IsoDate,
+): Prisma.MembershipWhereInput {
+  const day = fromIsoDate(today);
+  switch (view) {
+    case "active": // incluye las que vencen pronto
+      return { startDate: { lte: day }, endDate: { gte: day } };
+    case "upcoming":
+      return { startDate: { gt: day } };
+    case "expired":
+      return { endDate: { lt: day } };
+    case "all":
+      return {};
+  }
+}
+
+/** Cada palabra debe aparecer en el nombre/email del miembro o en el plan. */
+function textWhere(text: string): Prisma.MembershipWhereInput {
+  const terms = text.split(/\s+/).filter(Boolean);
+  return {
+    AND: terms.map((term) => ({
+      OR: [
+        { member: { firstName: { contains: term, mode: "insensitive" } } },
+        { member: { lastName: { contains: term, mode: "insensitive" } } },
+        { member: { email: { contains: term, mode: "insensitive" } } },
+        { plan: { name: { contains: term, mode: "insensitive" } } },
+      ],
+    })),
+  };
+}
+
+/** Orden más útil en cada vista. */
+const viewOrder: Record<
+  MembershipListView,
+  Prisma.MembershipOrderByWithRelationInput[]
+> = {
+  // Las que vencen antes, primero (para renovar).
+  active: [{ endDate: "asc" }, { id: "asc" }],
+  // Las que empiezan antes, primero.
+  upcoming: [{ startDate: "asc" }, { id: "asc" }],
+  // Las que vencieron más recientemente, primero.
+  expired: [{ endDate: "desc" }, { id: "asc" }],
+  all: [{ startDate: "desc" }, { id: "asc" }],
+};
+
+export async function findMembershipsPage({
+  view,
+  text,
+  today,
+  skip,
+  take,
+}: {
+  view: MembershipListView;
+  text: string;
+  today: IsoDate;
+  skip: number;
+  take: number;
+}): Promise<{ rows: MembershipListRow[]; total: number }> {
+  const where = { ...viewWhere(view, today), ...textWhere(text) };
+  // Sin db.$transaction: Next rechaza su id aleatorio durante el prerender.
+  const [rows, total] = await Promise.all([
+    db.membership.findMany({
+      where,
+      select: {
+        id: true,
+        planId: true,
+        memberId: true,
+        startDate: true,
+        endDate: true,
+        pricePaidCents: true,
+        plan: { select: { name: true } },
+        member: { select: { firstName: true, lastName: true } },
+      },
+      orderBy: viewOrder[view],
+      skip,
+      take,
+    }),
+    db.membership.count({ where }),
+  ]);
+
+  return {
+    rows: rows.map(({ plan, member, startDate, endDate, ...row }) => ({
+      ...row,
+      planName: plan.name,
+      memberName: `${member.firstName} ${member.lastName}`,
+      startDate: toIsoDate(startDate),
+      endDate: toIsoDate(endDate),
+    })),
+    total,
+  };
+}
+
+/** Cuántas membresías hay en cada vista (para las pestañas). */
+export async function countMembershipsByView(
+  text: string,
+  today: IsoDate,
+): Promise<Record<MembershipListView, number>> {
+  const views = ["all", "active", "upcoming", "expired"] as const;
+  const counts = await Promise.all(
+    views.map((view) =>
+      db.membership.count({
+        where: { ...viewWhere(view, today), ...textWhere(text) },
+      }),
+    ),
+  );
+  return Object.fromEntries(
+    views.map((view, i) => [view, counts[i]]),
+  ) as Record<MembershipListView, number>;
 }

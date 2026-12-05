@@ -1,12 +1,10 @@
 import { Badge } from "@/components/ui/badge";
+import { cn } from "@/lib/utils";
 
 import type { MembershipStatus } from "../rules";
+import { statusLabel, statusStyles } from "./status-styles";
 
-function daysText(days: number) {
-  if (days === 0) return "today";
-  return `in ${days} ${days === 1 ? "day" : "days"}`;
-}
-
+/** Estado con ícono + texto (el color nunca va solo). */
 export function MembershipStatusBadge({
   status,
   daysLeft,
@@ -14,21 +12,15 @@ export function MembershipStatusBadge({
   status: MembershipStatus;
   daysLeft: number;
 }) {
-  switch (status) {
-    case "ACTIVE":
-      return <Badge>Active</Badge>;
-    case "EXPIRING":
-      return (
-        <Badge
-          variant="outline"
-          className="border-amber-500/50 bg-amber-500/10 text-amber-800 dark:text-amber-300"
-        >
-          Ends {daysText(daysLeft)}
-        </Badge>
-      );
-    case "UPCOMING":
-      return <Badge variant="secondary">Upcoming</Badge>;
-    case "EXPIRED":
-      return <Badge variant="outline">Expired</Badge>;
-  }
+  const style = statusStyles[status];
+  const Icon = style.icon;
+  return (
+    <Badge
+      variant="outline"
+      className={cn("text-foreground", style.tintClass, style.borderClass)}
+    >
+      <Icon className={style.iconClass} aria-hidden data-icon="inline-start" />
+      {statusLabel(status, daysLeft)}
+    </Badge>
+  );
 }
