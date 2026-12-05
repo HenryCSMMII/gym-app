@@ -9,7 +9,7 @@ export default function DashboardPage() {
     <div className="space-y-2">
       <h1 className="text-2xl font-semibold tracking-tight">Dashboard</h1>
       <p className="text-muted-foreground">
-        Bienvenido a Gym App. Aquí irán los indicadores del gimnasio.
+        Welcome to Gym App. Key gym metrics will appear here.
       </p>
     </div>
   );

@@ -18,7 +18,7 @@ export function SidebarNav() {
   const pathname = usePathname();
 
   return (
-    <nav aria-label="Navegación principal" className="flex flex-col gap-1">
+    <nav aria-label="Main navigation" className="flex flex-col gap-1">
       {navItems.map(({ href, label, icon: Icon }) => {
         const isActive =
           href === "/" ? pathname === "/" : pathname.startsWith(href);

@@ -45,13 +45,13 @@ async function main() {
 
     const [monthly, quarterly, annual] = await Promise.all([
       tx.plan.create({
-        data: { name: "Mensual", priceCents: 3500, durationDays: 30 },
+        data: { name: "Monthly", priceCents: 3500, durationDays: 30 },
       }),
       tx.plan.create({
-        data: { name: "Trimestral", priceCents: 9000, durationDays: 90 },
+        data: { name: "Quarterly", priceCents: 9000, durationDays: 90 },
       }),
       tx.plan.create({
-        data: { name: "Anual", priceCents: 30000, durationDays: 365 },
+        data: { name: "Annual", priceCents: 30000, durationDays: 365 },
       }),
     ]);
 
