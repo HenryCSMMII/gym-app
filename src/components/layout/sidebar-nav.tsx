@@ -14,14 +14,20 @@ const navItems = [
   { href: "/plans", label: "Plans", icon: DumbbellIcon },
 ] as const;
 
-export function SidebarNav() {
-  const pathname = usePathname();
+function isActiveHref(href: string, pathname: string | null): boolean {
+  if (pathname === null) return false;
+  return href === "/" ? pathname === "/" : pathname.startsWith(href);
+}
 
+/**
+ * Los enlaces del menú. Con `pathname={null}` no resalta ninguno: es el
+ * fallback que se muestra mientras se conoce la URL (ver SidebarNav).
+ */
+export function SidebarNavLinks({ pathname }: { pathname: string | null }) {
   return (
     <nav aria-label="Main navigation" className="flex flex-col gap-1">
       {navItems.map(({ href, label, icon: Icon }) => {
-        const isActive =
-          href === "/" ? pathname === "/" : pathname.startsWith(href);
+        const isActive = isActiveHref(href, pathname);
         return (
           <Link
             key={href}
@@ -41,4 +47,13 @@ export function SidebarNav() {
       })}
     </nav>
   );
+}
+
+/**
+ * Menú con el enlace activo resaltado. Usa usePathname(): en rutas dinámicas
+ * (/members/[id]) la URL solo se conoce al recibir la petición, así que debe
+ * renderizarse dentro de <Suspense> con <SidebarNavLinks pathname={null} />.
+ */
+export function SidebarNav() {
+  return <SidebarNavLinks pathname={usePathname()} />;
 }
