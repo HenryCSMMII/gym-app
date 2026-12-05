@@ -22,14 +22,14 @@ app/ (página)  →  actions.ts  →  service.ts  →  repository.ts  →  Prism
                   valida (Zod)    reglas negocio   único acceso a BD
 ```
 
-| Capa            | Responsabilidad                                                                              | No debe                                                                                 |
-| --------------- | -------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
-| `src/app/`      | Rutas, layouts y composición de componentes                                                  | Contener lógica de negocio ni acceder a datos                                           |
+| Capa            | Responsabilidad                                                                                       | No debe                                                                                 |
+| --------------- | ----------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| `src/app/`      | Rutas, layouts y composición de componentes                                                           | Contener lógica de negocio ni acceder a datos                                           |
 | `actions.ts`    | Server Actions: autorizar (`authorize()`), validar TODA entrada con Zod, llamar al service, revalidar | Usar Prisma ni implementar reglas de negocio                                            |
-| `service.ts`    | Casos de uso y reglas de negocio; recibe datos ya validados                                  | Importar Prisma/`@/lib/db` ni conocer Next.js                                           |
-| `repository.ts` | Consultas Prisma con nombres del dominio; devolver solo los campos necesarios                | Decidir reglas de negocio                                                               |
-| `schemas.ts`    | Esquemas Zod y tipos derivados (`z.infer`)                                                   | Tener efectos secundarios                                                               |
-| `components/`   | UI de la feature. Server Components leen vía el service; Client Components mutan vía actions | Importar el repository; un Client Component no importa el service (salvo `import type`) |
+| `service.ts`    | Casos de uso y reglas de negocio; recibe datos ya validados                                           | Importar Prisma/`@/lib/db` ni conocer Next.js                                           |
+| `repository.ts` | Consultas Prisma con nombres del dominio; devolver solo los campos necesarios                         | Decidir reglas de negocio                                                               |
+| `schemas.ts`    | Esquemas Zod y tipos derivados (`z.infer`)                                                            | Tener efectos secundarios                                                               |
+| `components/`   | UI de la feature. Server Components leen vía el service; Client Components mutan vía actions          | Importar el repository; un Client Component no importa el service (salvo `import type`) |
 
 Reglas (las dos primeras las verifica ESLint):
 

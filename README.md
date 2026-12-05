@@ -37,10 +37,10 @@ pnpm dev
 
 Abre <http://localhost:3000>: te pedirá iniciar sesión. El seed crea dos usuarios de prueba (solo para local):
 
-| Rol                   | Email            | Contraseña           |
-| --------------------- | ---------------- | -------------------- |
-| Dueño (`owner`)       | `owner@gym.test` | `owner-password-123` |
-| Recepción (`staff`)   | `staff@gym.test` | `staff-password-123` |
+| Rol                 | Email            | Contraseña           |
+| ------------------- | ---------------- | -------------------- |
+| Dueño (`owner`)     | `owner@gym.test` | `owner-password-123` |
+| Recepción (`staff`) | `staff@gym.test` | `staff-password-123` |
 
 El dueño puede hacer todo. Recepción gestiona miembros y membresías, pero no borra, no toca los planes ni administra usuarios. Ver [ADR 0003](docs/adr/0003-autenticacion-better-auth.md).
 
