@@ -12,7 +12,14 @@
  * "Hoy" se recibe como parámetro (en la zona horaria del gimnasio): así las
  * reglas son funciones puras y fáciles de testear.
  */
-import type { IsoDate } from "@/lib/dates";
+import {
+  addDays,
+  addMonths,
+  daysBetween,
+  type IsoDate,
+  startOfDayInTimeZone,
+  startOfMonth,
+} from "@/lib/dates";
 import { err, ok, type Result } from "@/lib/result";
 
 import * as repository from "./repository";
@@ -20,8 +27,10 @@ import type {
   MembershipListRow,
   MembershipRecord,
   PlanOption,
+  RenewalCandidate,
 } from "./repository";
 import {
+  EXPIRING_SOON_DAYS,
   endDateFor,
   type MembershipStatus,
   membershipStatus,
@@ -154,5 +163,86 @@ export async function listMemberships(
     page: query.page,
     pageCount: Math.max(1, Math.ceil(total / MEMBERSHIPS_PAGE_SIZE)),
     counts,
+  };
+}
+
+// ── Indicadores del dashboard ──────────────────────────────────────────────
+
+export type MembershipStats = {
+  membersWithActiveMembership: number;
+  activeMembers: number;
+  endingThisWeek: number;
+  revenueThisMonthCents: number;
+  revenueLastMonthCents: number;
+  /** "YYYY-MM-01" del mes anterior (para "vs November"). */
+  lastMonth: IsoDate;
+};
+
+/**
+ * Ingresos = suma de lo pagado en membresías REGISTRADAS en el mes (fecha de
+ * venta), con los límites del mes en la zona horaria del gimnasio.
+ */
+export async function getMembershipStats(
+  today: IsoDate,
+  timeZone: string,
+): Promise<MembershipStats> {
+  const thisMonth = startOfMonth(today);
+  const lastMonth = addMonths(today, -1);
+  const nextMonth = addMonths(today, 1);
+  const at = (iso: IsoDate) => startOfDayInTimeZone(iso, timeZone);
+
+  const [withActive, active, endingSoon, revenueThis, revenueLast] =
+    await Promise.all([
+      repository.countMembersWithActiveMembership(today),
+      repository.countActiveMembers(),
+      repository.findUnrenewedMembershipsEndingBetween(
+        today,
+        addDays(today, EXPIRING_SOON_DAYS),
+      ),
+      repository.sumPricePaidSoldBetween(at(thisMonth), at(nextMonth)),
+      repository.sumPricePaidSoldBetween(at(lastMonth), at(thisMonth)),
+    ]);
+
+  return {
+    membersWithActiveMembership: withActive,
+    activeMembers: active,
+    endingThisWeek: endingSoon.length,
+    revenueThisMonthCents: revenueThis,
+    revenueLastMonthCents: revenueLast,
+    lastMonth,
+  };
+}
+
+export const LAPSED_WINDOW_DAYS = 30;
+
+export type RenewalItem = RenewalCandidate & { daysLeft: number };
+
+/**
+ * A quién llamar: membresías sin renovar que terminan en los próximos 7 días,
+ * y las que vencieron en los últimos 30 días sin renovar ("lapsed").
+ */
+export async function getRenewalLists(
+  today: IsoDate,
+): Promise<{ endingSoon: RenewalItem[]; lapsed: RenewalItem[] }> {
+  const withDaysLeft = (candidate: RenewalCandidate): RenewalItem => ({
+    ...candidate,
+    daysLeft: daysBetween(today, candidate.endDate),
+  });
+
+  const [endingSoon, lapsed] = await Promise.all([
+    repository.findUnrenewedMembershipsEndingBetween(
+      today,
+      addDays(today, EXPIRING_SOON_DAYS),
+    ),
+    repository.findUnrenewedMembershipsEndingBetween(
+      addDays(today, -LAPSED_WINDOW_DAYS),
+      addDays(today, -1),
+    ),
+  ]);
+
+  return {
+    endingSoon: endingSoon.map(withDaysLeft),
+    // Los que vencieron más recientemente, primero.
+    lapsed: lapsed.map(withDaysLeft).reverse(),
   };
 }

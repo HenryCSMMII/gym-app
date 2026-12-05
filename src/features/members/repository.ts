@@ -128,3 +128,11 @@ export async function updateMemberStatus(
 export async function deleteMemberById(id: string): Promise<void> {
   await db.member.delete({ where: { id } });
 }
+
+/** Miembros dados de alta en [from, to). */
+export function countMembersCreatedBetween(
+  from: Date,
+  to: Date,
+): Promise<number> {
+  return db.member.count({ where: { createdAt: { gte: from, lt: to } } });
+}

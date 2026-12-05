@@ -52,6 +52,9 @@ Reglas (las dos primeras las verifica ESLint):
 - **Fechas**: columnas `DATE` → `formatDate` (UTC). Instantes (`createdAt`) → `formatDayInTimeZone(fecha, env.APP_TIME_ZONE)`.
 - **Lógica pura compartida servidor/navegador** (cálculos sin BD): en un `rules.ts` de la feature. Un Client Component nunca importa `service.ts` (arrastraría la BD al navegador).
 - **"Hoy"**: `todayInTimeZone(env.APP_TIME_ZONE)` de `@/lib/dates`, precedido de `await io()` (de `next/cache`) en Server Components. Los services reciben `today` como parámetro (testeable). Fechas sin hora como strings `"YYYY-MM-DD"` (`IsoDate`).
+- **Colores de estado** (`--status-active/expiring/upcoming/expired` en `globals.css`, ver `memberships/components/status-styles.ts`): validados para daltonismo con el script de la skill dataviz. Siempre con ícono + texto; el texto nunca usa el color de estado. Cambiar un color → volver a validar.
+- **Indicadores (dashboard)**: `StatTile` de `@/components/stat-tile` (etiqueta · valor · variación con ícono). Cada indicador vive en la feature dueña del dato y la página `app/(dashboard)/page.tsx` los compone. Ingresos = lo pagado en membresías **registradas** en el mes (fecha de venta, `createdAt`), con meses en `APP_TIME_ZONE` (`startOfDayInTimeZone`).
+- **Layout responsive**: menú arriba en celular, barra lateral desde `md`. Revisar a 390px que no haya scroll horizontal.
 - **Borrar vs. desactivar**: lo que tiene historial (membresías) no se borra, se desactiva.
 - **Tests**: `service.test.ts` con el repository mockeado (`vi.mock("./repository")`), `schemas.test.ts` para conversiones, y un E2E por flujo principal en `tests/e2e/`.
 

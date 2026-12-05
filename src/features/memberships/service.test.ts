@@ -5,6 +5,8 @@ import type { MembershipRecord, PlanOption } from "./repository";
 import {
   assignMembership,
   getMembershipsOverview,
+  getMembershipStats,
+  getRenewalLists,
   listMemberships,
 } from "./service";
 
@@ -18,6 +20,10 @@ vi.mock("./repository", () => ({
   insertMembership: vi.fn(),
   findMembershipsPage: vi.fn(),
   countMembershipsByView: vi.fn(),
+  countMembersWithActiveMembership: vi.fn(),
+  countActiveMembers: vi.fn(),
+  sumPricePaidSoldBetween: vi.fn(),
+  findUnrenewedMembershipsEndingBetween: vi.fn(),
 }));
 
 const repo = vi.mocked(repository);
@@ -187,5 +193,82 @@ describe("listMemberships", () => {
     expect(page.pageCount).toBe(3);
     expect(page.counts.expired).toBe(8);
     expect(page.items[0]).toMatchObject({ status: "UPCOMING", daysLeft: 35 });
+  });
+});
+
+describe("getMembershipStats", () => {
+  it("suma ingresos con los límites del mes en la zona del gimnasio", async () => {
+    repo.countMembersWithActiveMembership.mockResolvedValue(4);
+    repo.countActiveMembers.mockResolvedValue(6);
+    repo.findUnrenewedMembershipsEndingBetween.mockResolvedValue([]);
+    repo.sumPricePaidSoldBetween
+      .mockResolvedValueOnce(12000) // este mes
+      .mockResolvedValueOnce(9000); // mes anterior
+
+    const stats = await getMembershipStats("2026-12-04", "America/Lima");
+
+    // Diciembre en Lima (UTC-5) va de 05:00 UTC del 1/12 a 05:00 UTC del 1/1.
+    expect(repo.sumPricePaidSoldBetween).toHaveBeenNthCalledWith(
+      1,
+      new Date("2026-12-01T05:00:00Z"),
+      new Date("2027-01-01T05:00:00Z"),
+    );
+    expect(repo.sumPricePaidSoldBetween).toHaveBeenNthCalledWith(
+      2,
+      new Date("2026-11-01T05:00:00Z"),
+      new Date("2026-12-01T05:00:00Z"),
+    );
+    expect(repo.findUnrenewedMembershipsEndingBetween).toHaveBeenCalledWith(
+      "2026-12-04",
+      "2026-12-11",
+    );
+    expect(stats).toEqual({
+      membersWithActiveMembership: 4,
+      activeMembers: 6,
+      endingThisWeek: 0,
+      revenueThisMonthCents: 12000,
+      revenueLastMonthCents: 9000,
+      lastMonth: "2026-11-01",
+    });
+  });
+});
+
+describe("getRenewalLists", () => {
+  const candidate = (id: string, endDate: string) => ({
+    id,
+    memberId: `member_${id}`,
+    memberName: "Ana Pérez",
+    email: "ana@example.com",
+    phone: null,
+    planName: "Monthly",
+    endDate,
+  });
+
+  it("busca los próximos 7 días y los últimos 30, con días restantes", async () => {
+    repo.findUnrenewedMembershipsEndingBetween
+      .mockResolvedValueOnce([candidate("a", "2026-12-06")])
+      .mockResolvedValueOnce([
+        candidate("b", "2026-11-10"),
+        candidate("c", "2026-12-01"),
+      ]);
+
+    const { endingSoon, lapsed } = await getRenewalLists("2026-12-04");
+
+    expect(repo.findUnrenewedMembershipsEndingBetween).toHaveBeenNthCalledWith(
+      1,
+      "2026-12-04",
+      "2026-12-11",
+    );
+    expect(repo.findUnrenewedMembershipsEndingBetween).toHaveBeenNthCalledWith(
+      2,
+      "2026-11-04",
+      "2026-12-03",
+    );
+    expect(endingSoon.map((item) => item.daysLeft)).toEqual([2]);
+    // El que venció más recientemente, primero.
+    expect(lapsed.map((item) => [item.id, item.daysLeft])).toEqual([
+      ["c", -3],
+      ["b", -24],
+    ]);
   });
 });

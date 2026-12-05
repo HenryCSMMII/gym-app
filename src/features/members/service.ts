@@ -5,6 +5,12 @@
  * - Un miembro con membresías no se borra: se desactiva, para conservar el historial.
  * - Los miembros nuevos empiezan activos.
  */
+import {
+  addMonths,
+  type IsoDate,
+  startOfDayInTimeZone,
+  startOfMonth,
+} from "@/lib/dates";
 import { err, ok, type Result } from "@/lib/result";
 
 import * as repository from "./repository";
@@ -98,4 +104,33 @@ export async function deleteMember(
   }
   await repository.deleteMemberById(id);
   return ok(null);
+}
+
+export type NewMemberStats = {
+  thisMonth: number;
+  lastMonth: number;
+  /** "YYYY-MM-01" del mes anterior (para "vs November"). */
+  lastMonthStart: IsoDate;
+};
+
+/** Altas del mes actual y del anterior, con los meses de la zona del gimnasio. */
+export async function getNewMemberStats(
+  today: IsoDate,
+  timeZone: string,
+): Promise<NewMemberStats> {
+  const thisMonthStart = startOfMonth(today);
+  const lastMonthStart = addMonths(today, -1);
+  const at = (iso: IsoDate) => startOfDayInTimeZone(iso, timeZone);
+
+  const [thisMonth, lastMonth] = await Promise.all([
+    repository.countMembersCreatedBetween(
+      at(thisMonthStart),
+      at(addMonths(today, 1)),
+    ),
+    repository.countMembersCreatedBetween(
+      at(lastMonthStart),
+      at(thisMonthStart),
+    ),
+  ]);
+  return { thisMonth, lastMonth, lastMonthStart };
 }

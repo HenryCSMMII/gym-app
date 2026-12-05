@@ -252,3 +252,95 @@ export async function countMembershipsByView(
     views.map((view, i) => [view, counts[i]]),
   ) as Record<MembershipListView, number>;
 }
+
+// ── Indicadores del dashboard ──────────────────────────────────────────────
+
+/** Miembros activos con una membresía vigente hoy. */
+export function countMembersWithActiveMembership(
+  today: IsoDate,
+): Promise<number> {
+  const day = fromIsoDate(today);
+  return db.member.count({
+    where: {
+      status: "ACTIVE",
+      memberships: { some: { startDate: { lte: day }, endDate: { gte: day } } },
+    },
+  });
+}
+
+/** Miembros con estado ACTIVE (tengan o no membresía vigente). */
+export function countActiveMembers(): Promise<number> {
+  return db.member.count({ where: { status: "ACTIVE" } });
+}
+
+/** Suma de lo pagado en membresías registradas (vendidas) en [from, to). */
+export async function sumPricePaidSoldBetween(
+  from: Date,
+  to: Date,
+): Promise<number> {
+  const result = await db.membership.aggregate({
+    where: { createdAt: { gte: from, lt: to } },
+    _sum: { pricePaidCents: true },
+  });
+  return result._sum.pricePaidCents ?? 0;
+}
+
+/** Membresía a renovar, con los datos para contactar al miembro. */
+export type RenewalCandidate = {
+  id: string;
+  memberId: string;
+  memberName: string;
+  email: string;
+  phone: string | null;
+  planName: string;
+  endDate: IsoDate;
+};
+
+/**
+ * Membresías que terminan entre `from` y `to` (inclusive) y que son la ÚLTIMA
+ * de su miembro (es decir, aún no renovó). Solo miembros activos.
+ */
+export async function findUnrenewedMembershipsEndingBetween(
+  from: IsoDate,
+  to: IsoDate,
+): Promise<RenewalCandidate[]> {
+  const rows = await db.membership.findMany({
+    where: {
+      endDate: { gte: fromIsoDate(from), lte: fromIsoDate(to) },
+      member: { status: "ACTIVE" },
+    },
+    select: {
+      id: true,
+      memberId: true,
+      endDate: true,
+      plan: { select: { name: true } },
+      member: {
+        select: { firstName: true, lastName: true, email: true, phone: true },
+      },
+    },
+    orderBy: [{ endDate: "asc" }, { id: "asc" }],
+  });
+  if (rows.length === 0) return [];
+
+  // Fin de la última membresía de cada uno: si es posterior, ya renovó.
+  const latest = await db.membership.groupBy({
+    by: ["memberId"],
+    where: { memberId: { in: rows.map((row) => row.memberId) } },
+    _max: { endDate: true },
+  });
+  const latestEnd = new Map(
+    latest.map((group) => [group.memberId, group._max.endDate?.getTime()]),
+  );
+
+  return rows
+    .filter((row) => latestEnd.get(row.memberId) === row.endDate.getTime())
+    .map((row) => ({
+      id: row.id,
+      memberId: row.memberId,
+      memberName: `${row.member.firstName} ${row.member.lastName}`,
+      email: row.member.email,
+      phone: row.member.phone,
+      planName: row.plan.name,
+      endDate: toIsoDate(row.endDate),
+    }));
+}

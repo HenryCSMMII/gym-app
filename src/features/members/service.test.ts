@@ -5,6 +5,7 @@ import type { Member } from "./repository";
 import {
   createMember,
   deleteMember,
+  getNewMemberStats,
   getMember,
   listMembers,
   setMemberStatus,
@@ -20,6 +21,7 @@ vi.mock("./repository", () => ({
   updateMemberById: vi.fn(),
   updateMemberStatus: vi.fn(),
   deleteMemberById: vi.fn(),
+  countMembersCreatedBetween: vi.fn(),
 }));
 
 const repo = vi.mocked(repository);
@@ -163,5 +165,26 @@ describe("deleteMember", () => {
       error: "HAS_MEMBERSHIPS",
     });
     expect(repo.deleteMemberById).not.toHaveBeenCalled();
+  });
+});
+
+describe("getNewMemberStats", () => {
+  it("cuenta altas del mes y del anterior en la zona del gimnasio", async () => {
+    repo.countMembersCreatedBetween
+      .mockResolvedValueOnce(3)
+      .mockResolvedValueOnce(5);
+
+    const stats = await getNewMemberStats("2026-12-04", "America/Lima");
+
+    expect(repo.countMembersCreatedBetween).toHaveBeenNthCalledWith(
+      1,
+      new Date("2026-12-01T05:00:00Z"),
+      new Date("2027-01-01T05:00:00Z"),
+    );
+    expect(stats).toEqual({
+      thisMonth: 3,
+      lastMonth: 5,
+      lastMonthStart: "2026-11-01",
+    });
   });
 });

@@ -38,12 +38,13 @@ export function insertMember(member: {
   email: string;
   phone?: string | null;
   status?: "ACTIVE" | "INACTIVE";
+  createdAt?: Date;
 }): Promise<string> {
   const id = newId();
   return withDb(async (client) => {
     await client.query(
-      `INSERT INTO "Member" (id, "firstName", "lastName", email, phone, status, "updatedAt")
-       VALUES ($1, $2, $3, $4, $5, $6, now())`,
+      `INSERT INTO "Member" (id, "firstName", "lastName", email, phone, status, "createdAt", "updatedAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7, now())`,
       [
         id,
         member.firstName,
@@ -51,6 +52,7 @@ export function insertMember(member: {
         member.email,
         member.phone ?? null,
         member.status ?? "ACTIVE",
+        member.createdAt ?? new Date(),
       ],
     );
     return id;
@@ -87,12 +89,14 @@ export function insertMembership(membership: {
   startDate: string;
   endDate: string;
   pricePaidCents: number;
+  /** Fecha de venta (por defecto, ahora). */
+  createdAt?: Date;
 }): Promise<string> {
   const id = newId();
   return withDb(async (client) => {
     await client.query(
-      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "pricePaidCents")
-       VALUES ($1, $2, $3, $4, $5, $6)`,
+      `INSERT INTO "Membership" (id, "memberId", "planId", "startDate", "endDate", "pricePaidCents", "createdAt")
+       VALUES ($1, $2, $3, $4, $5, $6, $7)`,
       [
         id,
         membership.memberId,
@@ -100,6 +104,7 @@ export function insertMembership(membership: {
         membership.startDate,
         membership.endDate,
         membership.pricePaidCents,
+        membership.createdAt ?? new Date(),
       ],
     );
     return id;
