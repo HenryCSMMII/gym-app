@@ -2,9 +2,12 @@ import { describe, expect, it } from "vitest";
 
 import {
   addDays,
+  addMonths,
   daysBetween,
   fromIsoDate,
   isIsoDate,
+  startOfDayInTimeZone,
+  startOfMonth,
   todayInTimeZone,
   toIsoDate,
 } from "./dates";
@@ -48,5 +51,27 @@ describe("dates", () => {
     const instant = new Date("2026-12-05T02:00:00Z");
     expect(todayInTimeZone("America/Lima", instant)).toBe("2026-12-04");
     expect(todayInTimeZone("UTC", instant)).toBe("2026-12-05");
+  });
+});
+
+describe("meses y zonas horarias", () => {
+  it("startOfMonth / addMonths", () => {
+    expect(startOfMonth("2026-12-04")).toBe("2026-12-01");
+    expect(addMonths("2026-12-04", 1)).toBe("2027-01-01");
+    expect(addMonths("2026-01-31", -1)).toBe("2025-12-01");
+    expect(addMonths("2026-03-15", 0)).toBe("2026-03-01");
+  });
+
+  it.each([
+    ["2026-12-01", "America/Lima", "2026-12-01T05:00:00.000Z"],
+    ["2026-12-01", "UTC", "2026-12-01T00:00:00.000Z"],
+    ["2026-12-01", "Asia/Tokyo", "2026-11-30T15:00:00.000Z"],
+    // Nueva York: invierno UTC-5, verano UTC-4; el 8 de marzo de 2026
+    // cambia a las 2:00, así que ese día aún empieza en UTC-5.
+    ["2026-01-15", "America/New_York", "2026-01-15T05:00:00.000Z"],
+    ["2026-07-15", "America/New_York", "2026-07-15T04:00:00.000Z"],
+    ["2026-03-08", "America/New_York", "2026-03-08T05:00:00.000Z"],
+  ])("startOfDayInTimeZone(%s, %s) = %s", (iso, tz, expected) => {
+    expect(startOfDayInTimeZone(iso, tz).toISOString()).toBe(expected);
   });
 });

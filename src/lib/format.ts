@@ -49,3 +49,13 @@ export function formatDayInTimeZone(instant: Date, timeZone: string): string {
     timeZone,
   }).format(instant);
 }
+
+const monthFormat = new Intl.DateTimeFormat("en-US", {
+  month: "long",
+  timeZone: "UTC",
+});
+
+/** "2026-11-01" (o un Date DATE en UTC) → "November" */
+export function formatMonth(isoDate: string): string {
+  return monthFormat.format(new Date(`${isoDate}T00:00:00.000Z`));
+}

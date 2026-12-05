@@ -52,3 +52,57 @@ export function todayInTimeZone(timeZone: string, now = new Date()): IsoDate {
     day: "2-digit",
   }).format(now);
 }
+
+/** "2026-12-04" → "2026-12-01" */
+export function startOfMonth(iso: IsoDate): IsoDate {
+  return `${iso.slice(0, 7)}-01`;
+}
+
+/** Primer día del mes desplazado `months` meses: ("2026-12-15", 1) → "2027-01-01". */
+export function addMonths(iso: IsoDate, months: number): IsoDate {
+  const [year, month] = iso.split("-").map(Number);
+  const date = new Date(Date.UTC(year, month - 1 + months, 1));
+  return toIsoDate(date);
+}
+
+/** Diferencia (ms) entre la hora local de `timeZone` y UTC en ese instante. */
+function timeZoneOffsetMs(instant: Date, timeZone: string): number {
+  const parts = Object.fromEntries(
+    new Intl.DateTimeFormat("en-US", {
+      timeZone,
+      hourCycle: "h23",
+      year: "numeric",
+      month: "2-digit",
+      day: "2-digit",
+      hour: "2-digit",
+      minute: "2-digit",
+      second: "2-digit",
+    })
+      .formatToParts(instant)
+      .map((part) => [part.type, part.value]),
+  );
+  const asUtc = Date.UTC(
+    Number(parts.year),
+    Number(parts.month) - 1,
+    Number(parts.day),
+    Number(parts.hour),
+    Number(parts.minute),
+    Number(parts.second),
+  );
+  return asUtc - Math.floor(instant.getTime() / 1000) * 1000;
+}
+
+/**
+ * El instante exacto en que empieza el día `iso` en `timeZone`.
+ * ("2026-12-01", "America/Lima") → 2026-12-01T05:00:00Z.
+ * Sirve para filtrar columnas con hora (createdAt) por días o meses locales.
+ */
+export function startOfDayInTimeZone(iso: IsoDate, timeZone: string): Date {
+  const utcMidnight = fromIsoDate(iso).getTime();
+  const firstGuess =
+    utcMidnight - timeZoneOffsetMs(new Date(utcMidnight), timeZone);
+  // Segunda pasada por si ese día cambia el horario de verano.
+  return new Date(
+    utcMidnight - timeZoneOffsetMs(new Date(firstGuess), timeZone),
+  );
+}
