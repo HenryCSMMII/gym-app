@@ -10,11 +10,13 @@ export default defineConfig({
   testDir: "./tests/e2e",
   // Migra y vacía la base de E2E (gym_test) antes de empezar.
   globalSetup: "./tests/e2e/global-setup.ts",
-  fullyParallel: true,
+  // Todos los tests comparten una sola base de datos: se ejecutan de a uno
+  // para que no se pisen los datos entre archivos.
+  fullyParallel: false,
+  workers: 1,
   // En CI falla si alguien dejó un test.only por error.
   forbidOnly: !!process.env.CI,
   retries: process.env.CI ? 2 : 0,
-  workers: process.env.CI ? 1 : undefined,
   reporter: process.env.CI ? "github" : "list",
   use: {
     baseURL,

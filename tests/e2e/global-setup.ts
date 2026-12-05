@@ -4,28 +4,17 @@
  * 2. Vacía todas las tablas, para que cada corrida empiece desde cero.
  *
  * Los E2E usan una base separada (gym_test) para no tocar los datos de desarrollo.
+ * Además, cada archivo de tests la vacía en su beforeAll (ver db.ts).
  */
 import { execSync } from "node:child_process";
 
-import { Client } from "pg";
-
 import { getE2EDatabaseUrl } from "./database-url";
+import { resetDatabase } from "./db";
 
 export default async function globalSetup() {
-  const databaseUrl = getE2EDatabaseUrl();
-
   execSync("pnpm prisma migrate deploy", {
-    env: { ...process.env, DATABASE_URL: databaseUrl },
+    env: { ...process.env, DATABASE_URL: getE2EDatabaseUrl() },
     stdio: "ignore",
   });
-
-  const client = new Client({ connectionString: databaseUrl });
-  await client.connect();
-  try {
-    await client.query(
-      'TRUNCATE TABLE "Membership", "Member", "Plan" RESTART IDENTITY CASCADE',
-    );
-  } finally {
-    await client.end();
-  }
+  await resetDatabase();
 }

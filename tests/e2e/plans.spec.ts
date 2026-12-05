@@ -1,8 +1,11 @@
 import { expect, type Page, test } from "@playwright/test";
 
-// Los tests de este archivo comparten la base de E2E (vaciada en el global
-// setup) y dependen del orden: el primero verifica el estado vacío.
+import { resetDatabase } from "./db";
+
+// Este archivo vacía la base de E2E al empezar y sus tests dependen del
+// orden: el primero verifica el estado vacío.
 test.describe.configure({ mode: "serial" });
+test.beforeAll(resetDatabase);
 
 function planRow(page: Page, name: string) {
   return page.getByRole("row").filter({ hasText: name });
